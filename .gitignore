@@ -3,3 +3,10 @@
 .vscode/c_cpp_properties.json
 .vscode/launch.json
 .vscode/ipch
+.DS_Store
+
+# Wi-Fi credentials
+include/secrets.h
+
+# full flash dumps of the board, kept locally only
+backup/
