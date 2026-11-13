@@ -26,7 +26,7 @@ for size,weights in SIZES.items():
   assert len({font['hmtx'][cmap[ord(d)]][0] for d in '0123456789'})==1, 'Non-tabular digits'
   path=ROOT/f'tools/assets/{name}.ttf';font.save(path)
   args=[str(ROOT/'tools/assets/node_modules/.bin/lv_font_conv'),'--font',str(path),'--size',str(size),'--bpp','4','--format','lvgl','--no-compress','--lv-font-name',name,'-o',str(ROOT/f'src/ui/fonts/{name}.c')]
-  if size>=52: args+=['--symbols','0123456789.:° min hOff']
+  if size>=52: args+=['--symbols','0123456789-.:° min hOff']
   else: args+=['--range','0x20-0x7e','--symbols','°·—']
   subprocess.run(args,check=True)
   if size >= 52:
