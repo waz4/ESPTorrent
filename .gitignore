@@ -10,3 +10,8 @@ include/secrets.h
 
 # full flash dumps of the board, kept locally only
 backup/
+
+# Reproducible UI asset tooling (generated C assets are tracked)
+tools/assets/node_modules/
+tools/assets/.venv/
+tools/assets/*.ttf

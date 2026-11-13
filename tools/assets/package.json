@@ -1,0 +1,6 @@
+{
+  "dependencies": {
+    "@resvg/resvg-js": "2.6.2",
+    "lv_font_conv": "1.5.3"
+  }
+}
