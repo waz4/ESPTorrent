@@ -216,15 +216,26 @@ static void row(lv_obj_t *card, int i, int y, bool progress) {
   if (r.dir) icon(o, &ticon_right_18, theme::muted, CW - 12 - 18, 17);
 }
 
+// A magnet's file list note can come before the snapshot has its download:
+// the list is read from aria2 directly, and the screen is built again once the
+// snapshot has caught up (for the name) or a failed read can be tried again.
+static bool built_with;
+static bool files_update() {
+  engine::Torrent t;
+  return loaded && (built_with || !torrent(t));
+}
+
 void files(lv_obj_t *s) {
   engine::Torrent t;
   const bool have = torrent(t);
-  if (!loaded && have) {
-    loaded = true;
+  if (!loaded) {
     load_failed = !engine::files(gid, fl);
+    loaded = !load_failed;
     orig.clear();
     for (const auto &f : fl) orig.push_back(f.selected);
   }
+  built_with = have;
+  on_update(files_update);
   list_rows();
   const bool progress = !picking && have && t.state != engine::State::Metadata;
 

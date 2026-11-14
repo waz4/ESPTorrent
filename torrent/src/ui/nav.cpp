@@ -137,7 +137,9 @@ void key_pwr() {
 static void power_tick() {
   static uint32_t polled = 0;
   const uint16_t sleep = settings::SLEEPS[settings::v.sleep];
-  if (!off && sleep && active != Screen::Standby && pending != Screen::Standby &&
+  // Not over a file picker that is waiting for a choice: its torrent is paused until then.
+  const bool choosing = picking && (active == Screen::Files || pending == Screen::Files);
+  if (!off && sleep && !choosing && active != Screen::Standby && pending != Screen::Standby &&
       lv_display_get_inactive_time(nullptr) >= sleep * 1000u)
     show(Screen::Standby);
   if ((off || wait_lift) && millis() - polled > 30) {
@@ -204,6 +206,14 @@ static void finished(const std::string &g) {
 
 // ---- The engine's notes ------------------------------------------------------------
 
+// The magnet whose file list the Meta screen waits for. Standby can take over
+// while it comes; when it does, the board wakes for it.
+static std::string meta_wait;
+static bool waiting_here() {
+  return off || active == Screen::Meta || pending == Screen::Meta || active == Screen::Standby ||
+         pending == Screen::Standby;
+}
+
 static void handle(const engine::Note &n) {
   using engine::Event;
   switch (n.event) {
@@ -213,6 +223,7 @@ static void handle(const engine::Note &n) {
       gid = n.gid;
       add_error.clear();
       if (n.magnet) {
+        meta_wait = n.gid;
         show(Screen::Meta);
       } else {
         picking = true;
@@ -221,7 +232,9 @@ static void handle(const engine::Note &n) {
       }
       break;
     case Event::FileList:
-      if ((active == Screen::Meta || pending == Screen::Meta) && gid == n.old_gid) {
+      if (meta_wait == n.old_gid && waiting_here()) {
+        meta_wait.clear();
+        wake();
         gid = n.gid;
         picking = true;
         files_reset();
@@ -237,7 +250,9 @@ static void handle(const engine::Note &n) {
       break;
     case Event::MetaFailed:
       // Still waiting on its file list: drop it and say why on the Add screen.
-      if ((active == Screen::Meta || pending == Screen::Meta) && gid == n.gid) {
+      if (meta_wait == n.gid && waiting_here()) {
+        meta_wait.clear();
+        wake();
         engine::remove(n.gid, false);
         add_error = "A file in it is over 2 GB, too big for the card.";
         show(Screen::Add);

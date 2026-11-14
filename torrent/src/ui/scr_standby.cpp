@@ -18,7 +18,7 @@ static uint32_t shifted;
 static void wake(int) { show(Screen::List); }
 
 static bool update() {
-  int dl = 0, seed = 0;
+  int dl = 0, seed = 0, paused = 0;
   int64_t done = 0, total = 0;
   int speed = 0;
   for (const auto &t : snap.list) {
@@ -29,6 +29,7 @@ static bool update() {
       speed += t.down;
     }
     if (t.state == engine::State::Seeding) seed++;
+    if (t.state == engine::State::Paused || t.state == engine::State::Waiting) paused++;
   }
   char b[64];
   if (dl || seed) {
@@ -36,6 +37,8 @@ static bool update() {
     if (dl) snprintf(b, sizeof b, "%d DOWNLOADING", dl);
     if (dl && seed) strlcat(b, " \xC2\xB7 ", sizeof b);
     if (seed) snprintf(b + strlen(b), sizeof b - strlen(b), "%d SEEDING", seed);
+  } else if (paused) {
+    snprintf(b, sizeof b, "%d PAUSED", paused);
   } else {
     strlcpy(b, snap.list.empty() ? "ESPTORRENT" : "ALL DONE", sizeof b);
   }

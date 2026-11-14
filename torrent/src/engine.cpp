@@ -2,6 +2,14 @@
 
 #include <Arduino.h>
 #include <SD_MMC.h>
+#ifdef RAM_DISK
+#include "../../spikes/aria2-esp32/src/ramfs.h"
+#else
+namespace ramfs {
+inline size_t bytes_used() { return 0; }
+inline size_t bytes_cap() { return 0; }
+}  // namespace ramfs
+#endif
 #include <dirent.h>
 #include <esp_heap_caps.h>
 #include <sys/stat.h>
@@ -41,7 +49,7 @@ struct Entry {
 
 static aria2::Session *session = nullptr;
 static std::vector<Entry> entries;  // newest first
-static bool sd = false;
+static bool sd = false, ram = false;  // ram: the RAM_DISK test build, no card
 static uint64_t sd_total = 0, sd_free = 0;
 
 static Entry *entry(const std::string &gid) {
@@ -542,6 +550,9 @@ static void handle(const Ev &v) {
     if (e->pick) {
       e->choosing = true;  // added paused (pause-metadata): the picker starts it
       note(Event::FileList, e->gid, old, e->from_phone);
+    } else {
+      // Skipped while the list was coming: it was still added paused (pause-metadata).
+      aria2::unpauseDownload(session, follow[0]);
     }
     save_list();
     return;
@@ -566,8 +577,8 @@ static void publish() {
   Snapshot s;
   if (sd && (sd_at == 0 || millis() - sd_at > 30000)) {
     sd_at = millis();
-    sd_total = SD_MMC.totalBytes();
-    sd_free = sd_total - SD_MMC.usedBytes();
+    sd_total = ram ? ramfs::bytes_cap() : SD_MMC.totalBytes();
+    sd_free = sd_total - (ram ? ramfs::bytes_used() : SD_MMC.usedBytes());
   }
   s.sd = sd;
   s.sd_total = sd_total;
@@ -747,7 +758,17 @@ static void task(void *) {
 
 void begin() {
   SD_MMC.setPins(SDMMC_CLK, SDMMC_CMD, SDMMC_DATA);
-  if (SD_MMC.begin("/sd", true)) {
+#ifdef RAM_DISK
+  if (!SD_MMC.begin("/sd", true) && ramfs::begin("/sd", RAM_DISK)) {
+    sd = ram = true;
+    mkdir("/sd", 0777);
+    mkdir(DL, 0777);
+    mkdir(TORRENTS, 0777);
+    mkdir(HOME, 0777);
+    Serial.printf("[engine] no SD card: a %u KB RAM disk instead\n", (unsigned)(RAM_DISK >> 10));
+  } else
+#endif
+  if (sd || SD_MMC.begin("/sd", true)) {
     sd = true;
     mkdir(DL, 0777);
     mkdir(TORRENTS, 0777);
