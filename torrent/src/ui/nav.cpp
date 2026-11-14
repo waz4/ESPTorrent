@@ -1,0 +1,274 @@
+// Which screen is on show, building and updating it, the engine's notes, the
+// screen's power (Standby after the sleep time, the PWR key) and the
+// "Download finished" notice.
+#include <Arduino.h>
+
+#include <vector>
+
+#include "../settings.h"
+#include "hal/display.h"
+#include "hal/rtc.h"
+#include "hal/touch.h"
+#include "ui.h"
+#include "ui/fade.h"
+
+namespace tui {
+
+std::string gid;
+bool picking = false;
+bool add_sd = false;
+std::string add_error;
+engine::Snapshot snap;
+
+static Screen active = Screen::List, pending = Screen::List;
+static bool queued = false, fade_next = false;
+static Update update_fn = nullptr;
+static lv_obj_t *scroll_obj = nullptr;
+static std::vector<lv_obj_t *> clocks;
+static long clock_minute = -2;
+
+Screen current() { return active; }
+void on_update(Update u) { update_fn = u; }
+void scroller(lv_obj_t *o) { scroll_obj = o; }
+void clock_label(lv_obj_t *l) {
+  clocks.push_back(l);
+  char b[8];
+  struct tm t;
+  if (rtc::local(t)) snprintf(b, sizeof b, "%02d:%02d", t.tm_hour, t.tm_min);
+  else snprintf(b, sizeof b, "--:--");
+  lv_label_set_text(l, b);
+}
+
+bool torrent(engine::Torrent &out) { return engine::find(snap, gid, out); }
+
+static void render(void *) {
+  queued = false;
+  const bool changed = active != pending;
+  const int32_t keep = (!changed && scroll_obj) ? lv_obj_get_scroll_y(scroll_obj) : 0;
+  active = pending;
+  update_fn = nullptr;
+  scroll_obj = nullptr;
+  clocks.clear();
+  lv_obj_t *s = lv_obj_create(nullptr);
+  lv_obj_remove_style_all(s);
+  lv_obj_set_style_bg_color(s, c(theme::background), 0);
+  lv_obj_set_style_bg_opa(s, LV_OPA_COVER, 0);
+  lv_obj_remove_flag(s, LV_OBJ_FLAG_SCROLLABLE);
+  switch (active) {
+    case Screen::List: list(s); break;
+    case Screen::Detail: detail(s); break;
+    case Screen::Files: files(s); break;
+    case Screen::Add: add(s); break;
+    case Screen::Meta: meta(s); break;
+    case Screen::Settings: settings_screen(s); break;
+    case Screen::Limits: limits(s); break;
+    case Screen::Seeding: seeding(s); break;
+    case Screen::Running: running(s); break;
+    case Screen::Display: display_screen(s); break;
+    case Screen::Standby: standby(s); break;
+  }
+  if (scroll_obj && keep) {
+    lv_obj_update_layout(scroll_obj);
+    lv_obj_scroll_to_y(scroll_obj, keep, LV_ANIM_OFF);
+  }
+  if (changed && fade_next) ui::fade_to(s);
+  else lv_screen_load_anim(s, LV_SCREEN_LOAD_ANIM_NONE, 0, 0, true);
+  fade_next = false;
+  Serial.printf("[ui] screen %u\n", (unsigned)active);
+}
+
+static void queue(Screen s, bool fade) {
+  pending = s;
+  fade_next = fade_next || fade;
+  if (!queued) {
+    queued = true;
+    lv_async_call(render, nullptr);
+  }
+}
+void show(Screen s) { queue(s, true); }
+void rebuild() { queue(active, false); }
+
+// ---- Screen power --------------------------------------------------------------
+
+static bool off = false;        // the PWR key turned the panel off
+static bool wait_lift = false;  // LVGL gets touches back once the waking finger lifts
+static uint8_t level = 0;
+
+static void brightness() {
+  uint8_t want = off ? 0 : (settings::v.brightness * 255 + 50) / 100;
+  if (!off && active == Screen::Standby) want = want / 3 > 13 ? want / 3 : 13;
+  if (want != level) {
+    level = want;
+    display::set_brightness(want);
+  }
+}
+
+static void touch_to_lvgl(bool on) {
+  if (lv_indev_t *t = touch::lv()) {
+    if (!on) lv_indev_reset(t, nullptr);
+    lv_indev_enable(t, on);
+  }
+}
+
+static void wake() {
+  lv_display_trigger_activity(nullptr);
+  if (!off) return;
+  off = false;
+  wait_lift = touch::finger_down();
+  if (!wait_lift) touch_to_lvgl(true);
+  Serial.println("[screen] on");
+}
+
+void key_boot() {
+  wake();
+  if (active != Screen::List || pending != Screen::List) show(Screen::List);
+}
+
+void key_pwr() {
+  if (off) {
+    wake();
+    return;
+  }
+  off = true;
+  touch_to_lvgl(false);
+  Serial.println("[screen] off");
+}
+
+static void power_tick() {
+  static uint32_t polled = 0;
+  const uint16_t sleep = settings::SLEEPS[settings::v.sleep];
+  if (!off && sleep && active != Screen::Standby && pending != Screen::Standby &&
+      lv_display_get_inactive_time(nullptr) >= sleep * 1000u)
+    show(Screen::Standby);
+  if ((off || wait_lift) && millis() - polled > 30) {
+    polled = millis();
+    const bool down = touch::finger_down();
+    if (off && down) wake();
+    else if (!off && wait_lift && !down) {
+      wait_lift = false;
+      touch_to_lvgl(true);
+    }
+  }
+  brightness();
+}
+
+// ---- The finished notice (on the top layer, over any screen) -----------------------
+
+static lv_obj_t *notice = nullptr;
+static uint32_t notice_at = 0;
+static std::string notice_gid;
+
+static void close_notice(int details) {
+  if (notice) lv_obj_delete(notice);
+  notice = nullptr;
+  if (details) {
+    gid = notice_gid;
+    show(Screen::Detail);
+  }
+}
+
+static void finished(const std::string &g) {
+  engine::Snapshot s;
+  engine::snapshot(s);
+  engine::Torrent t;
+  if (!engine::find(s, g, t)) return;
+  wake();
+  if (active == Screen::Standby) show(Screen::List);
+  close_notice(0);
+  notice_gid = g;
+  notice_at = millis();
+  notice = clear(lv_layer_top(), 0, 0, W, H);
+  lv_obj_add_flag(notice, LV_OBJ_FLAG_CLICKABLE);  // nothing under it takes the tap
+  lv_obj_set_style_bg_color(notice, c(0), 0);
+  lv_obj_set_style_bg_opa(notice, LV_OPA_60, 0);
+  const int sh = 278, top = H - 12 - sh;
+  lv_obj_t *sheet = box(notice, 12, top, W - 24, sh, 24, theme::surface2);
+  const uint32_t teal = 0x4FD1C5;
+  lv_obj_t *ring = box(sheet, (W - 24 - 72) / 2, 28, 72, 72, 36, teal);
+  lv_obj_set_style_bg_color(ring, tint(teal), 0);
+  lv_obj_t *i = icon(ring, &ticon_check_32, teal, 0, 0);
+  lv_obj_center(i);
+  line(sheet, "Download finished", &inter_17_600, theme::text, 16, 114, W - 56, LV_TEXT_ALIGN_CENTER);
+  char size[24], b[160];
+  fmt_bytes(size, sizeof size, (double)t.total);
+  snprintf(b, sizeof b, "%s - %s", t.name.c_str(), size);
+  line(sheet, b, &inter_14_500, theme::muted, 16, 140, W - 56, LV_TEXT_ALIGN_CENTER);
+  const float r = settings::SEED_RATIOS[settings::v.seed];
+  if (r > 0) snprintf(b, sizeof b, "Seeding until ratio %.1f", r);
+  else snprintf(b, sizeof b, "Saved to %s", engine::download_dir());
+  line(sheet, b, &inter_13_500, theme::muted, 16, 164, W - 56, LV_TEXT_ALIGN_CENTER);
+  const int bw = (W - 24 - 32 - 8) / 2;
+  button(sheet, 16, sh - 16 - 52, bw, 52, "Close", nullptr, theme::text, Style::Plain, close_notice, 0);
+  button(sheet, 16 + bw + 8, sh - 16 - 52, bw, 52, "Details", nullptr, teal, Style::Tint, close_notice, 1);
+}
+
+// ---- The engine's notes ------------------------------------------------------------
+
+static void handle(const engine::Note &n) {
+  using engine::Event;
+  switch (n.event) {
+    case Event::Added:
+      // Added here (SD card) or from the phone: on to the file list, or the wait for it.
+      if (n.from_phone) wake();
+      gid = n.gid;
+      add_error.clear();
+      if (n.magnet) {
+        show(Screen::Meta);
+      } else {
+        picking = true;
+        files_reset();
+        show(Screen::Files);
+      }
+      break;
+    case Event::FileList:
+      if ((active == Screen::Meta || pending == Screen::Meta) && gid == n.old_gid) {
+        gid = n.gid;
+        picking = true;
+        files_reset();
+        show(Screen::Files);
+      }
+      break;
+    case Event::Finished:
+      finished(n.gid);
+      break;
+    case Event::AddFailed:
+      add_error = "That torrent could not be added.";
+      if (active == Screen::Add) rebuild();
+      break;
+    default: break;
+  }
+}
+
+// ---- Main -----------------------------------------------------------------------------
+
+void begin() {
+  engine::snapshot(snap);
+  level = 255;
+  brightness();
+  show(Screen::List);
+}
+
+void tick() {
+  static uint32_t polled = 0;
+  engine::Note n;
+  while (engine::poll(n)) handle(n);
+  if (millis() - polled >= 250) {
+    polled = millis();
+    const uint32_t seq = snap.seq;
+    engine::snapshot(snap);
+    if (snap.seq != seq && !queued && update_fn && !update_fn()) rebuild();
+  }
+  struct tm t;
+  const long m = rtc::local(t) ? t.tm_hour * 60 + t.tm_min : -1;
+  if (m != clock_minute) {
+    clock_minute = m;
+    char b[8];
+    if (m >= 0) snprintf(b, sizeof b, "%02d:%02d", t.tm_hour, t.tm_min);
+    else snprintf(b, sizeof b, "--:--");
+    for (lv_obj_t *l : clocks) lv_label_set_text(l, b);
+  }
+  if (notice && millis() - notice_at > 60000) close_notice(0);
+  power_tick();
+}
+
+}  // namespace tui
