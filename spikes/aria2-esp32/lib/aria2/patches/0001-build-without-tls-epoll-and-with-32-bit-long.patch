@@ -1,0 +1,50 @@
+diff --git a/src/Platform.cc b/src/Platform.cc
+index 9f3ddb2..afc0fb1 100644
+--- a/src/Platform.cc
++++ b/src/Platform.cc
+@@ -198,8 +198,10 @@ bool Platform::tearDown()
+   }
+   initialized_ = false;
+ 
++#ifdef ENABLE_SSL
+   SocketCore::setClientTLSContext(nullptr);
+   SocketCore::setServerTLSContext(nullptr);
++#endif // ENABLE_SSL
+ 
+ #ifdef HAVE_OPENSSL
+ #  if OPENSSL_VERSION_NUMBER >= 0x30000000L
+diff --git a/src/SocketCore.cc b/src/SocketCore.cc
+index 4e7421b..543f92e 100644
+--- a/src/SocketCore.cc
++++ b/src/SocketCore.cc
+@@ -657,7 +657,7 @@ void SocketCore::closeConnection()
+ #ifndef __MINGW32__
+ #  define CHECK_FD(fd)                                                         \
+     if (fd < 0 || FD_SETSIZE <= fd) {                                          \
+-      logger_->warn("Detected file descriptor >= FD_SETSIZE or < 0. "          \
++      A2_LOG_WARN("Detected file descriptor >= FD_SETSIZE or < 0. "          \
+                     "Download may slow down or fail.");                        \
+       return false;                                                            \
+     }
+diff --git a/src/util.cc b/src/util.cc
+index 07502c0..3459bbc 100644
+--- a/src/util.cc
++++ b/src/util.cc
+@@ -635,7 +635,7 @@ SegList<int> parseIntSegments(const std::string& src)
+     }
+     std::string::const_iterator p = std::find(i, j, '-');
+     if (p == j) {
+-      int a;
++      int32_t a;
+       if (parseIntNoThrow(a, std::string(i, j))) {
+         sgl.add(a, a + 1);
+       }
+@@ -647,7 +647,7 @@ SegList<int> parseIntSegments(const std::string& src)
+       throw DL_ABORT_EX(fmt(MSG_INCOMPLETE_RANGE, std::string(i, j).c_str()));
+     }
+     else {
+-      int a, b;
++      int32_t a, b;
+       if (parseIntNoThrow(a, std::string(i, p)) &&
+           parseIntNoThrow(b, (std::string(p + 1, j)))) {
+         sgl.add(a, b + 1);

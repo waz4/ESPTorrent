@@ -1,0 +1,53 @@
+diff --git a/src/File.cc b/src/File.cc
+index a98dca6..48bb8bf 100644
+--- a/src/File.cc
++++ b/src/File.cc
+@@ -305,9 +305,18 @@ bool File::renameTo(const std::string& dest)
+     name_ = dest;
+     return true;
+   }
+-  else {
+-    return false;
++#  ifdef A2_RENAME_NO_REPLACE
++  // Like MinGW's, this rename() (FatFs) refuses an existing destination, and
++  // every save (session, .aria2, dht.dat) renames a temporary file over the
++  // last one. Not atomic: a reset in between leaves only the temporary file.
++  a2_struct_stat st;
++  if (a2stat(dest.c_str(), &st) == 0 && a2unlink(dest.c_str()) == 0 &&
++      rename(name_.c_str(), dest.c_str()) == 0) {
++    name_ = dest;
++    return true;
+   }
++#  endif // A2_RENAME_NO_REPLACE
++  return false;
+ #endif // !__MINGW32__
+ }
+ 
+diff --git a/src/util.cc b/src/util.cc
+index 3459bbc..4c5adcb 100644
+--- a/src/util.cc
++++ b/src/util.cc
+@@ -2179,19 +2179,19 @@ bool detectDirTraversal(const std::string& s)
+ std::string escapePath(const std::string& s)
+ {
+ // We don't escape '/' because we use it as a path separator.
+-#ifdef __MINGW32__
++#if defined(__MINGW32__) || defined(A2_FAT_PATHS)
+   static const char WIN_INVALID_PATH_CHARS[] = {'"', '*', ':',  '<',
+                                                 '>', '?', '\\', '|'};
+-#endif // __MINGW32__
++#endif // __MINGW32__ || A2_FAT_PATHS
+   std::string d;
+   for (auto cc : s) {
+     unsigned char c = cc;
+     if (in(c, 0x00u, 0x1fu) || c == 0x7fu
+-#ifdef __MINGW32__
++#if defined(__MINGW32__) || defined(A2_FAT_PATHS)
+         || std::find(std::begin(WIN_INVALID_PATH_CHARS),
+                      std::end(WIN_INVALID_PATH_CHARS),
+                      c) != std::end(WIN_INVALID_PATH_CHARS)
+-#endif // __MINGW32__
++#endif // __MINGW32__ || A2_FAT_PATHS
+     ) {
+       d += fmt("%%%02X", c);
+     }

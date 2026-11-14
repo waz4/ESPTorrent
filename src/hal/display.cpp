@@ -21,7 +21,12 @@ static constexpr int32_t QSPI_HZ = 40000000;
 // internal DMA-capable RAM. 112 is even, so a rounded area always fits.
 // Fewer, taller strips cut LVGL's per-strip work: 56 lines drew a full Home
 // screen in 53.7 ms, 112 lines in 42.9 ms. They cost 2 x 82 KB of internal RAM.
-static constexpr int32_t BUF_LINES = 112;
+// A build that needs that RAM more than frame time (spikes/aria2-esp32) sets
+// DISPLAY_BUF_LINES lower; keep it even.
+#ifndef DISPLAY_BUF_LINES
+#define DISPLAY_BUF_LINES 112
+#endif
+static constexpr int32_t BUF_LINES = DISPLAY_BUF_LINES;
 static constexpr uint32_t BUF_BYTES = WIDTH * BUF_LINES * 2;
 
 static Arduino_DataBus *bus = nullptr;

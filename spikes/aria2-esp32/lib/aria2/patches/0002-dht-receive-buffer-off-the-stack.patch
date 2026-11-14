@@ -1,0 +1,24 @@
+diff --git a/src/DHTInteractionCommand.cc b/src/DHTInteractionCommand.cc
+index ca6554c..cb8df85 100644
+--- a/src/DHTInteractionCommand.cc
++++ b/src/DHTInteractionCommand.cc
+@@ -35,6 +35,7 @@
+ #include "DHTInteractionCommand.h"
+ 
+ #include <array>
++#include <vector>
+ 
+ #include "DownloadEngine.h"
+ #include "RecoverableException.h"
+@@ -111,7 +112,10 @@ bool DHTInteractionCommand::execute()
+ 
+   std::string remoteAddr;
+   uint16_t remotePort;
+-  std::array<unsigned char, 64_k> data;
++  // A 64 KB array here does not fit on a small task stack (ESP32: 24 KB); the
++  // frame landed in the heap below it and recvfrom() overwrote lwIP's objects.
++  // One buffer, made on first use, on the heap: commands run on one thread.
++  static std::vector<unsigned char> data(64_k);
+   try {
+     while (1) {
+       ssize_t length = connection_->receiveMessage(data.data(), data.size(),
