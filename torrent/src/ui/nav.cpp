@@ -232,8 +232,16 @@ static void handle(const engine::Note &n) {
       finished(n.gid);
       break;
     case Event::AddFailed:
-      add_error = "That torrent could not be added.";
+      add_error = "Could not add it. Each file must be under 2 GB.";
       if (active == Screen::Add) rebuild();
+      break;
+    case Event::MetaFailed:
+      // Still waiting on its file list: drop it and say why on the Add screen.
+      if ((active == Screen::Meta || pending == Screen::Meta) && gid == n.gid) {
+        engine::remove(n.gid, false);
+        add_error = "A file in it is over 2 GB, too big for the card.";
+        show(Screen::Add);
+      }
       break;
     default: break;
   }

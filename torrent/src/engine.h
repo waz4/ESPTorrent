@@ -37,7 +37,7 @@ struct Torrent {
   int down = 0, up = 0;  // bytes a second
   int peers = 0;
   int files = 0, picked = 0;
-  int error = 0;          // aria2's exit code, for Error (9: disk full)
+  int error = 0;          // aria2's exit code, for Error (9: disk full, -1: lost, TOO_BIG)
   uint32_t finished = 0;  // UTC seconds, for Done
   float seed_ratio = 0;   // where seeding stops, 0 for never
   bool choosing = false;  // added paused, waiting for the file picker
@@ -92,7 +92,9 @@ void set_seeding(float ratio);  // 0: no seeding
 void set_running(int n);
 
 // What happened, for the screens (polled from loop()).
-enum class Event : uint8_t { None, Added, FileList, Finished, AddFailed };
+enum class Event : uint8_t { None, Added, FileList, Finished, AddFailed, MetaFailed };
+// Torrent::error for a torrent with a file of 2 GiB or more (32-bit off_t).
+constexpr int TOO_BIG = -2;
 struct Note {
   Event event = Event::None;
   std::string gid;       // Added: the new torrent; FileList: the torrent to pick from

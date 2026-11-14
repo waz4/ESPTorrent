@@ -36,6 +36,7 @@ struct Entry {
   bool told = false;        // the Finished note went out
   bool from_phone = false;
   int files = -1, picked = -1;  // cached counts, -1 to read again
+  int fail = 0;             // set: failed for good, shown as this error (TOO_BIG)
 };
 
 static aria2::Session *session = nullptr;
@@ -62,7 +63,7 @@ static void save_list() {
   // Oldest first, so a reload can push each to the front.
   for (auto it = entries.rbegin(); it != entries.rend(); ++it) {
     const Entry &e = *it;
-    fprintf(f, "%s\t%d\t%lu\t%lld\t%s\t%s\t%s\n", e.gid.c_str(), (e.done ? 1 : 0) | (e.meta ? 2 : 0),
+    fprintf(f, "%s\t%d\t%lu\t%lld\t%s\t%s\t%s\n", e.gid.c_str(), (e.done ? 1 : 0) | (e.meta ? 2 : 0) | (e.fail == TOO_BIG ? 4 : 0),
             (unsigned long)e.finished, (long long)e.total, clean(e.name).c_str(), clean(e.path).c_str(),
             clean(e.source).c_str());
   }
@@ -91,6 +92,7 @@ static void load_list() {
     const int flags = atoi(p[1].c_str());
     e.done = flags & 1;
     e.meta = flags & 2;
+    if (flags & 4) e.fail = TOO_BIG;
     e.told = e.done;
     e.finished = strtoul(p[2].c_str(), nullptr, 10);
     e.total = atoll(p[3].c_str());
@@ -304,6 +306,18 @@ static void run_later() {
   }
 }
 
+// The file or folder a download writes on the card. Not getDir() + the name:
+// aria2 escapes characters FAT refuses ("Film: 1" is written "Film%3A 1"), so
+// it comes from the files' real paths.
+static std::string top_path(aria2::DownloadHandle *dh, const aria2::BtMetaInfoData &bt) {
+  const std::string dir = dh->getDir() + "/";
+  const auto files = dh->getFiles();
+  if (files.empty() || files[0].path.rfind(dir, 0) != 0) return dir + bt.name;
+  std::string rest = files[0].path.substr(dir.size());
+  if (bt.mode == aria2::BT_FILE_MODE_MULTI) rest = rest.substr(0, rest.find('/'));
+  return dir + rest;
+}
+
 // The file or folder a download writes, and its name.
 static void learn_path(Entry &e, aria2::DownloadHandle *dh) {
   aria2::BtMetaInfoData bt = dh->getBtMetaInfo();
@@ -313,7 +327,7 @@ static void learn_path(Entry &e, aria2::DownloadHandle *dh) {
     e.path.clear();
   }
   if (e.path.empty()) {
-    e.path = dh->getDir() + "/" + bt.name;
+    e.path = top_path(dh, bt);
     save_list();
   }
 }
@@ -455,7 +469,7 @@ static void carry_out(Cmd &c) {
       if (aria2::DownloadHandle *dh = aria2::getDownloadHandle(session, g)) {
         const std::string top = dh->getDir() + "/";
         aria2::BtMetaInfoData bt = dh->getBtMetaInfo();
-        const std::string inner = top + bt.name + "/";
+        const std::string inner = top_path(dh, bt) + "/";
         for (const auto &f : dh->getFiles()) {
           std::string p = f.path;
           if (bt.mode == aria2::BT_FILE_MODE_MULTI && p.rfind(inner, 0) == 0) p = p.substr(inner.size());
@@ -507,7 +521,16 @@ static void handle(const Ev &v) {
     if (!dh) return;
     const auto follow = dh->getFollowedBy();
     aria2::deleteDownloadHandle(dh);
-    if (follow.empty()) return;
+    if (follow.empty()) {
+      // The file list came but aria2 would not make the download: on ESP-IDF
+      // off_t is 32-bit, so it refuses any file of 2 GiB or more.
+      e->meta = false;
+      e->pick = false;
+      e->fail = TOO_BIG;
+      note(Event::MetaFailed, e->gid, "", e->from_phone);
+      save_list();
+      return;
+    }
     const std::string old = e->gid;
     e->gid = aria2::gidToHex(follow[0]);
     e->meta = false;
@@ -558,7 +581,10 @@ static void publish() {
     t.gid = e.gid;
     t.name = e.name;
     t.total = e.total;
-    if (e.done) {
+    if (e.fail) {
+      t.state = State::Error;
+      t.error = e.fail;
+    } else if (e.done) {
       t.state = State::Done;
       t.done = e.total;
       t.finished = e.finished;
