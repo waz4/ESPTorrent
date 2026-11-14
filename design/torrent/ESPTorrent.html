@@ -1,0 +1,643 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>ESPTorrent Screens</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&display=swap" rel="stylesheet">
+<style>
+/* Tokens: the AC theme (src/ui/theme.h), unchanged. */
+:root{
+  --bg:#000; --surface:#121417; --surface2:#1C1F24; --track:#22262D; --selected:#2A2F37;
+  --text:#F2F4F7; --muted:#8B93A1; --clock:#A3ABB8;
+  --blue:#46B4FF; --orange:#FF8F45; --teal:#4FD1C5; --grey:#C5CBD6; --purple:#A88BFF;
+  --green:#5FD38D; --amber:#FFC14D;
+  --page:#0B0C0E; --page-text:#C9CFD8;
+}
+*{box-sizing:border-box}
+body{margin:0;background:var(--page);color:var(--page-text);font-family:Inter,system-ui,sans-serif}
+header.page{max-width:1240px;margin:0 auto;padding:32px 16px 8px}
+header.page h1{margin:0 0 6px;font-size:26px;font-weight:600;color:var(--text)}
+header.page p{margin:0;max-width:760px;font-size:14px;line-height:1.55;color:var(--muted)}
+.legend{display:flex;flex-wrap:wrap;gap:8px 16px;margin-top:14px;font-size:13px;color:var(--muted)}
+.legend span{display:inline-flex;align-items:center;gap:6px}
+.legend b{width:10px;height:10px;border-radius:5px;display:inline-block}
+h2.group{max-width:1240px;margin:28px auto 0;padding:0 16px;font-size:13px;font-weight:600;letter-spacing:.12em;text-transform:uppercase;color:var(--muted)}
+.grid{max-width:1240px;margin:0 auto;padding:14px 16px 8px;display:grid;grid-template-columns:repeat(auto-fill,minmax(368px,1fr));gap:28px 24px}
+.shot{min-width:0;display:flex;flex-direction:column;gap:10px}
+.shot h3{margin:0;font-size:15px;font-weight:600;color:var(--text)}
+.shot h3 small{font-weight:500;color:var(--muted);margin-left:6px}
+.shot p.note{margin:0;font-size:13px;line-height:1.5;color:var(--muted);max-width:368px}
+@media (max-width:420px){.scr{transform:scale(.88);transform-origin:top left;margin-bottom:-54px}}
+
+/* ---- The 368 x 448 panel ---- */
+.scr{width:368px;height:448px;flex:none;background:var(--bg);color:var(--text);border-radius:6px;outline:1px solid #1a1d22;
+  padding:16px 20px 18px;display:flex;flex-direction:column;gap:10px;overflow:hidden;position:relative;font-variant-numeric:tabular-nums}
+.top{display:flex;align-items:center;gap:10px;height:44px;flex:none}
+.top h1{margin:0;font-size:22px;font-weight:600;flex:1;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.round{width:44px;height:44px;border-radius:22px;background:var(--surface2);display:flex;align-items:center;justify-content:center;color:var(--text);flex:none;border:none}
+.status{display:flex;align-items:center;gap:10px;color:var(--muted);font-size:14px;font-weight:500}
+.card{border-radius:18px;background:var(--surface)}
+.m13{font-size:13px;font-weight:500;color:var(--muted)}
+.m14{font-size:14px;font-weight:500;color:var(--muted)}
+.t15{font-size:15px;font-weight:600}
+.t17{font-size:17px;font-weight:600}
+.cap{font-size:12px;font-weight:600;letter-spacing:.12em;text-transform:uppercase;color:var(--muted)}
+.ell{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-width:0}
+.bar{height:6px;border-radius:3px;background:var(--track);overflow:hidden;flex:none}
+.bar>i{display:block;height:100%;border-radius:3px;background:var(--c,var(--blue))}
+.chip{display:inline-flex;align-items:center;gap:6px;height:32px;padding:0 12px 0 10px;border-radius:16px;font-size:14px;font-weight:600;
+  color:var(--c);background:color-mix(in srgb,var(--c) 14%,#000)}
+.btn{height:52px;border-radius:18px;border:none;display:flex;align-items:center;justify-content:center;gap:8px;font:600 15px Inter,system-ui,sans-serif;
+  background:var(--surface2);color:var(--text)}
+.btn.tint{color:var(--c);background:color-mix(in srgb,var(--c) 14%,#000)}
+.btn.solid{background:var(--c);color:#000}
+.seg{display:grid;grid-template-columns:1fr 1fr;gap:4px;padding:4px;border-radius:22px;background:var(--surface);flex:none}
+.seg button{height:40px;border-radius:18px;border:none;font:600 14px Inter,system-ui,sans-serif;background:transparent;color:var(--muted);display:flex;align-items:center;justify-content:center;gap:6px;cursor:pointer}
+.seg button.on{background:var(--selected);color:var(--text)}
+.pills{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:6px}
+.pills span{height:38px;border-radius:12px;display:flex;align-items:center;justify-content:center;font-size:14px;font-weight:600;background:var(--surface2);border:2px solid var(--surface2)}
+.pills span.on{color:var(--blue);border-color:var(--blue);background:color-mix(in srgb,var(--blue) 14%,#000)}
+.row{display:flex;align-items:center;gap:12px;min-width:0}
+.sp{flex:1;min-width:0}
+
+/* Downloads list */
+.tor{padding:12px 12px 12px 16px;display:flex;gap:12px;align-items:center;flex:none}
+.tor .body{flex:1;min-width:0;display:flex;flex-direction:column;gap:7px}
+.mini{width:40px;height:40px;border-radius:20px;display:flex;align-items:center;justify-content:center;flex:none;color:var(--c);background:color-mix(in srgb,var(--c) 14%,#000)}
+.list{display:flex;flex-direction:column;gap:8px;min-height:0;overflow:hidden;position:relative;flex:1}
+.fadeout::after{content:"";position:absolute;left:0;right:0;bottom:0;height:28px;background:linear-gradient(transparent,#000);pointer-events:none}
+
+/* Files */
+.files{display:flex;flex-direction:column;overflow:hidden;flex:1;min-height:0}
+.file{height:52px;display:flex;align-items:center;gap:12px;padding:0 12px 0 14px;border-top:1px solid #1a1d21;cursor:pointer;flex:none}
+.file:first-child{border-top:none}
+.box{width:24px;height:24px;border-radius:7px;border:2px solid #3A404A;display:flex;align-items:center;justify-content:center;flex:none;color:#000}
+.box.on{background:var(--blue);border-color:var(--blue)}
+.box.part{background:color-mix(in srgb,var(--blue) 14%,#000);border-color:var(--blue);color:var(--blue)}
+.file .ic{color:var(--muted);flex:none;display:flex}
+.file.dir .ic{color:var(--amber)}
+.file.off .nm{color:var(--muted)}
+.crumb{display:flex;align-items:center;gap:6px;height:20px;flex:none}
+
+/* QR */
+.qr{width:172px;height:172px;border-radius:16px;background:#fff;padding:12px;display:grid;grid-template-columns:repeat(25,1fr);grid-template-rows:repeat(25,1fr)}
+.qr i{background:#000}
+.ann{font-size:12px;color:var(--orange)}
+
+/* Sheet */
+.dim{position:absolute;inset:0;background:rgba(0,0,0,.72)}
+.sheet{position:absolute;left:12px;right:12px;bottom:12px;border-radius:24px;background:var(--surface2);padding:20px 16px 16px;display:flex;flex-direction:column;gap:10px}
+</style>
+</head>
+<body>
+
+<header class="page">
+  <h1>ESPTorrent screens</h1>
+  <p>First design pass for the BitTorrent device on the Waveshare 1.8″ AMOLED, 368 × 448, drawn at 1:1. It uses the AC remote's tokens, Inter sizes and components as they are: 44 px round buttons, 18 px radius cards, tinted chips, segmented controls and pill grids. Torrents come from a phone (QR to a web page) or from <code>.torrent</code> files on the SD card. On the Files screens you can tap the boxes to try the selection.</p>
+  <div class="legend">
+    <span><b style="background:var(--blue)"></b>Downloading</span>
+    <span><b style="background:var(--purple)"></b>Getting metadata</span>
+    <span><b style="background:var(--green)"></b>Seeding</span>
+    <span><b style="background:var(--teal)"></b>Done</span>
+    <span><b style="background:var(--grey)"></b>Paused</span>
+    <span><b style="background:var(--orange)"></b>Error</span>
+  </div>
+</header>
+
+<h2 class="group">Downloads</h2>
+<div class="grid">
+
+  <!-- 1. Downloads list -->
+  <section class="shot">
+    <h3>Downloads <small>home</small></h3>
+    <div class="scr">
+      <div class="top">
+        <h1>Downloads</h1>
+        <div class="status"><i data-i="wifi" data-s="18"></i>21:40</div>
+        <a class="round" style="color:var(--blue)"><i data-i="plus" data-s="22" data-w="2.4"></i></a>
+        <a class="round"><i data-i="sliders" data-s="20"></i></a>
+      </div>
+      <div class="row m13" style="height:18px;flex:none;gap:14px">
+        <span class="row" style="gap:4px;color:var(--blue)"><i data-i="down" data-s="16" data-w="2.4"></i>2.4 MB/s</span>
+        <span class="row" style="gap:4px;color:var(--green)"><i data-i="up" data-s="16" data-w="2.4"></i>310 KB/s</span>
+        <span class="sp"></span>
+        <span>21.4 GB free</span>
+      </div>
+      <div class="list fadeout">
+        <div class="card tor" style="--c:var(--blue)">
+          <div class="body">
+            <div class="t15 ell">Sintel (2010) 4K</div>
+            <div class="bar"><i style="width:62%"></i></div>
+            <div class="m13 ell">62% · 2.4 of 3.9 GB · 4 min</div>
+          </div>
+          <span class="mini"><i data-i="pause" data-s="18"></i></span>
+        </div>
+        <div class="card tor" style="--c:var(--purple)">
+          <div class="body">
+            <div class="t15 ell">archlinux-2026.11.01-x86_64</div>
+            <div class="bar"><i style="width:8%;background:var(--purple);opacity:.6"></i></div>
+            <div class="m13 ell" style="color:var(--purple)">Getting file list · 3 peers</div>
+          </div>
+          <span class="mini"><i data-i="pause" data-s="18"></i></span>
+        </div>
+        <div class="card tor" style="--c:var(--green)">
+          <div class="body">
+            <div class="t15 ell">ubuntu-24.04.1-desktop-amd64.iso</div>
+            <div class="bar"><i style="width:100%"></i></div>
+            <div class="m13 ell">Seeding · ratio 0.64 · ↑ 310 KB/s</div>
+          </div>
+          <span class="mini"><i data-i="pause" data-s="18"></i></span>
+        </div>
+        <div class="card tor" style="--c:var(--grey)">
+          <div class="body">
+            <div class="t15 ell" style="color:var(--muted)">Big Buck Bunny (2008) 1080p</div>
+            <div class="bar"><i style="width:31%;background:#5A616C"></i></div>
+            <div class="m13 ell">Paused · 31% · 214 of 690 MB</div>
+          </div>
+          <span class="mini"><i data-i="play" data-s="18"></i></span>
+        </div>
+        <div class="card tor" style="--c:var(--orange)">
+          <div class="body">
+            <div class="t15 ell">debian-12.8.0-amd64-DVD-1</div>
+            <div class="bar"><i style="width:47%"></i></div>
+            <div class="m13 ell" style="color:var(--orange)">SD card full · 47%</div>
+          </div>
+          <span class="mini"><i data-i="refresh" data-s="18"></i></span>
+        </div>
+      </div>
+    </div>
+    <p class="note">One card per torrent, newest first, scrolls. Tap the card for its details; the round button pauses, resumes or retries in place. Speeds and free space sit in one line under the header, so the list keeps four cards on screen.</p>
+  </section>
+
+  <!-- 2. Empty -->
+  <section class="shot">
+    <h3>Downloads <small>empty</small></h3>
+    <div class="scr">
+      <div class="top">
+        <h1>Downloads</h1>
+        <div class="status"><i data-i="wifi" data-s="18"></i>21:40</div>
+        <a class="round"><i data-i="sliders" data-s="20"></i></a>
+      </div>
+      <div style="flex:1;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:10px;text-align:center">
+        <span style="width:72px;height:72px;border-radius:36px;border:2px solid var(--selected);display:flex;align-items:center;justify-content:center;color:var(--muted)"><i data-i="down" data-s="28"></i></span>
+        <div class="t17" style="margin-top:6px">Nothing downloading</div>
+        <div class="m14" style="max-width:240px;line-height:1.45">Add a magnet link from your phone, or a .torrent file from the SD card.</div>
+      </div>
+      <a class="btn tint" style="--c:var(--blue)"><i data-i="plus" data-s="20" data-w="2.4"></i>Add torrent</a>
+    </div>
+    <p class="note">First run, or after everything is removed.</p>
+  </section>
+
+  <!-- 3. Detail -->
+  <section class="shot">
+    <h3>Torrent <small>details</small></h3>
+    <div class="scr" style="--c:var(--blue)">
+      <div class="top">
+        <a class="round"><i data-i="left" data-s="22" data-w="2.2"></i></a>
+        <span class="chip"><i data-i="down" data-s="18" data-w="2.4"></i>Downloading</span>
+        <span class="sp"></span>
+        <div class="status">21:40</div>
+      </div>
+      <div class="t17" style="line-height:1.3;flex:none">Sintel (2010) 4K</div>
+      <div class="row" style="align-items:flex-end;flex:none;height:56px">
+        <div style="display:flex;align-items:flex-start;line-height:1">
+          <span style="font-size:52px;font-weight:600;letter-spacing:-.03em">62</span>
+          <span style="font-size:30px;font-weight:600;color:var(--muted);margin-top:4px">%</span>
+        </div>
+        <span class="sp"></span>
+        <div style="text-align:right;display:flex;flex-direction:column;gap:3px;padding-bottom:4px">
+          <span class="t15">4 min left</span>
+          <span class="m13">2.4 of 3.9 GB</span>
+        </div>
+      </div>
+      <div class="bar" style="height:10px;border-radius:5px"><i style="width:62%;border-radius:5px"></i></div>
+      <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:2px;flex:none">
+        <div class="card" style="padding:10px 14px;height:60px"><div class="m13">Down</div><div class="t17" style="color:var(--blue)">1.8 MB/s</div></div>
+        <div class="card" style="padding:10px 14px;height:60px"><div class="m13">Up</div><div class="t17" style="color:var(--green)">96 KB/s</div></div>
+        <div class="card" style="padding:10px 14px;height:60px"><div class="m13">Peers</div><div class="t17">12 <span class="m14">of 48</span></div></div>
+        <div class="card" style="padding:10px 14px;height:60px"><div class="m13">Files</div><div class="t17">4 <span class="m14">of 9</span></div></div>
+      </div>
+      <span class="sp"></span>
+      <div style="display:grid;grid-template-columns:1fr 1fr 52px;gap:8px;flex:none">
+        <a class="btn tint"><i data-i="pause" data-s="20"></i>Pause</a>
+        <a class="btn"><i data-i="folder" data-s="20"></i>Files</a>
+        <a class="btn" style="color:var(--orange)"><i data-i="trash" data-s="20"></i></a>
+      </div>
+    </div>
+    <p class="note">The figure is the 52 px Inter already on the device; the state chip is the AC mode chip. Files opens the selection screen; the bin opens the remove sheet.</p>
+  </section>
+
+  <!-- 4. Detail seeding -->
+  <section class="shot">
+    <h3>Torrent <small>seeding</small></h3>
+    <div class="scr" style="--c:var(--green)">
+      <div class="top">
+        <a class="round"><i data-i="left" data-s="22" data-w="2.2"></i></a>
+        <span class="chip"><i data-i="up" data-s="18" data-w="2.4"></i>Seeding</span>
+        <span class="sp"></span>
+        <div class="status">21:40</div>
+      </div>
+      <div class="t17" style="line-height:1.3;flex:none">ubuntu-24.04.1-desktop-amd64.iso</div>
+      <div class="row" style="align-items:flex-end;flex:none;height:56px">
+        <div style="display:flex;align-items:flex-start;line-height:1">
+          <span style="font-size:52px;font-weight:600;letter-spacing:-.03em">0.64</span>
+        </div>
+        <span class="sp"></span>
+        <div style="text-align:right;display:flex;flex-direction:column;gap:3px;padding-bottom:4px">
+          <span class="t15">Ratio, stops at 1.0</span>
+          <span class="m13">3.8 GB up of 5.9 GB</span>
+        </div>
+      </div>
+      <div class="bar" style="height:10px;border-radius:5px"><i style="width:64%;border-radius:5px"></i></div>
+      <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:2px;flex:none">
+        <div class="card" style="padding:10px 14px;height:60px"><div class="m13">Up</div><div class="t17" style="color:var(--green)">310 KB/s</div></div>
+        <div class="card" style="padding:10px 14px;height:60px"><div class="m13">Peers</div><div class="t17">7 <span class="m14">leeching</span></div></div>
+        <div class="card" style="padding:10px 14px;height:60px"><div class="m13">Finished</div><div class="t17">Today 19:02</div></div>
+        <div class="card" style="padding:10px 14px;height:60px"><div class="m13">Saved to</div><div class="t17 ell">/sd/downloads</div></div>
+      </div>
+      <span class="sp"></span>
+      <div style="display:grid;grid-template-columns:1fr 1fr 52px;gap:8px;flex:none">
+        <a class="btn tint"><i data-i="pause" data-s="20"></i>Stop seeding</a>
+        <a class="btn"><i data-i="folder" data-s="20"></i>Files</a>
+        <a class="btn" style="color:var(--orange)"><i data-i="trash" data-s="20"></i></a>
+      </div>
+    </div>
+    <p class="note">Same layout once complete: the figure becomes the share ratio and the bar its progress to the stop ratio in Settings.</p>
+  </section>
+
+  <!-- 5. Remove -->
+  <section class="shot">
+    <h3>Remove <small>sheet over details</small></h3>
+    <div class="scr" style="--c:var(--blue)">
+      <div class="top">
+        <a class="round"><i data-i="left" data-s="22" data-w="2.2"></i></a>
+        <span class="chip"><i data-i="down" data-s="18" data-w="2.4"></i>Downloading</span>
+      </div>
+      <div class="t17">Sintel (2010) 4K</div>
+      <div style="font-size:52px;font-weight:600;line-height:1">62<span style="font-size:30px;color:var(--muted)">%</span></div>
+      <div class="dim"></div>
+      <div class="sheet">
+        <div class="t17">Remove this torrent?</div>
+        <div class="m14 ell" style="margin-top:-4px">Sintel (2010) 4K · 2.4 GB on the card</div>
+        <a class="btn" style="margin-top:6px;background:#2A2F37">Remove, keep files</a>
+        <a class="btn tint" style="--c:var(--orange)"><i data-i="trash" data-s="20"></i>Remove and delete files</a>
+        <a class="btn" style="background:transparent;color:var(--muted);height:44px">Cancel</a>
+      </div>
+    </div>
+    <p class="note">Deleting the files is the coloured choice, never the first one. Cancel is the quiet button at the bottom.</p>
+  </section>
+</div>
+
+<h2 class="group">Files inside a torrent</h2>
+<div class="grid">
+
+  <!-- 6. Files root -->
+  <section class="shot">
+    <h3>Files <small>top folder</small></h3>
+    <div class="scr" data-files="root">
+      <div class="top">
+        <a class="round"><i data-i="left" data-s="22" data-w="2.2"></i></a>
+        <h1>Files</h1>
+        <a class="round" style="width:auto;padding:0 14px;font:600 14px Inter;color:var(--blue)">All</a>
+      </div>
+      <div class="crumb m13"><i data-i="folder" data-s="16"></i><span class="ell">Sintel (2010) 4K</span></div>
+      <div class="card files" data-list></div>
+      <div class="row" style="flex:none;height:52px">
+        <div class="sp" style="display:flex;flex-direction:column;gap:2px">
+          <span class="t15" data-sum-size></span>
+          <span class="m13" data-sum-count></span>
+        </div>
+        <a class="btn tint" style="--c:var(--blue);width:120px">Done</a>
+      </div>
+    </div>
+    <p class="note">Every row has a box. A folder's box picks or drops everything in it, and shows a dash when only some of it is picked; tap the folder's name to go in. Unpicked files are not downloaded (aria2 <code>select-file</code>).</p>
+  </section>
+
+  <!-- 7. Files subfolder -->
+  <section class="shot">
+    <h3>Files <small>inside a folder</small></h3>
+    <div class="scr" data-files="Extras">
+      <div class="top">
+        <a class="round"><i data-i="left" data-s="22" data-w="2.2"></i></a>
+        <h1>Extras</h1>
+        <a class="round" style="width:auto;padding:0 14px;font:600 14px Inter;color:var(--blue)">All</a>
+      </div>
+      <div class="crumb m13"><i data-i="folder" data-s="16"></i><span class="ell">Sintel (2010) 4K</span><i data-i="right" data-s="14"></i><span>Extras</span></div>
+      <div class="card files" data-list></div>
+      <div class="row" style="flex:none;height:52px">
+        <div class="sp" style="display:flex;flex-direction:column;gap:2px">
+          <span class="t15" data-sum-size></span>
+          <span class="m13" data-sum-count></span>
+        </div>
+        <a class="btn tint" style="--c:var(--blue);width:120px">Done</a>
+      </div>
+    </div>
+    <p class="note">Back goes up one folder; the path line shows where you are. The totals at the bottom are for the whole torrent, not this folder.</p>
+  </section>
+
+  <!-- 8. Files while downloading -->
+  <section class="shot">
+    <h3>Files <small>with progress</small></h3>
+    <div class="scr">
+      <div class="top">
+        <a class="round"><i data-i="left" data-s="22" data-w="2.2"></i></a>
+        <h1>Files</h1>
+      </div>
+      <div class="crumb m13"><i data-i="folder" data-s="16"></i><span class="ell">Sintel (2010) 4K</span></div>
+      <div class="card files">
+        <div class="file"><span class="box on"><i data-i="check" data-s="16" data-w="3"></i></span><span class="sp" style="display:flex;flex-direction:column;gap:5px"><span class="t15 ell">Sintel.2010.4K.mkv</span><span class="bar" style="height:4px"><i style="width:58%"></i></span></span><span class="m13">58%</span></div>
+        <div class="file"><span class="box on"><i data-i="check" data-s="16" data-w="3"></i></span><span class="sp" style="display:flex;flex-direction:column;gap:5px"><span class="t15 ell">Subtitles</span><span class="bar" style="height:4px"><i style="width:100%;background:var(--teal)"></i></span></span><i data-i="check" data-s="18" style="color:var(--teal)"></i></div>
+        <div class="file"><span class="box part"><i data-i="minus" data-s="16" data-w="3"></i></span><span class="sp" style="display:flex;flex-direction:column;gap:5px"><span class="t15 ell">Extras</span><span class="bar" style="height:4px"><i style="width:91%"></i></span></span><span class="m13">91%</span></div>
+        <div class="file off"><span class="box"></span><span class="sp t15 ell nm">Sintel.2010.1080p.mkv</span><span class="m13">1.4 GB</span></div>
+        <div class="file"><span class="box on"><i data-i="check" data-s="16" data-w="3"></i></span><span class="sp" style="display:flex;flex-direction:column;gap:5px"><span class="t15 ell">README.txt</span><span class="bar" style="height:4px"><i style="width:100%;background:var(--teal)"></i></span></span><i data-i="check" data-s="18" style="color:var(--teal)"></i></div>
+      </div>
+      <div class="m13" style="flex:none;text-align:center;line-height:1.4">Changes apply at once. Dropping a file keeps<br>pieces it shares with picked files.</div>
+    </div>
+    <p class="note">Opened from details while a torrent runs: each row shows its own progress instead of its size. Picking a file later starts it; dropping one stops it.</p>
+  </section>
+</div>
+
+<h2 class="group">Adding a torrent</h2>
+<div class="grid">
+
+  <!-- 9. Add phone -->
+  <section class="shot">
+    <h3>Add <small>from a phone</small></h3>
+    <div class="scr">
+      <div class="top">
+        <a class="round"><i data-i="left" data-s="22" data-w="2.2"></i></a>
+        <h1>Add torrent</h1>
+      </div>
+      <div class="seg"><button class="on"><i data-i="phone" data-s="18"></i>Phone</button><button><i data-i="sd" data-s="18"></i>SD card</button></div>
+      <div class="card" style="flex:1;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:12px">
+        <div class="qr" id="qr"></div>
+        <div style="text-align:center;display:flex;flex-direction:column;gap:4px">
+          <span class="t15">Scan to paste a magnet link</span>
+          <span class="m13">or open esptorrent.local on the same Wi-Fi</span>
+        </div>
+      </div>
+    </div>
+    <p class="note">The QR opens a page the board serves on the home network (unlike the AC setup, no hotspot is needed). The page takes a magnet link or a .torrent upload. The QR here is a placeholder pattern.</p>
+  </section>
+
+  <!-- 10. Add SD -->
+  <section class="shot">
+    <h3>Add <small>from the SD card</small></h3>
+    <div class="scr">
+      <div class="top">
+        <a class="round"><i data-i="left" data-s="22" data-w="2.2"></i></a>
+        <h1>Add torrent</h1>
+      </div>
+      <div class="seg"><button><i data-i="phone" data-s="18"></i>Phone</button><button class="on"><i data-i="sd" data-s="18"></i>SD card</button></div>
+      <div class="crumb m13"><i data-i="folder" data-s="16"></i>/sd/torrents · 4 files</div>
+      <div class="card files fadeout" style="position:relative">
+        <div class="file"><span class="ic"><i data-i="file" data-s="20"></i></span><span class="sp" style="display:flex;flex-direction:column;gap:2px"><span class="t15 ell">elephants-dream.torrent</span><span class="m13">Added today 18:12</span></span><i data-i="right" data-s="18" style="color:var(--muted)"></i></div>
+        <div class="file"><span class="ic"><i data-i="file" data-s="20"></i></span><span class="sp" style="display:flex;flex-direction:column;gap:2px"><span class="t15 ell">fedora-41-workstation.torrent</span><span class="m13">12 Nov</span></span><i data-i="right" data-s="18" style="color:var(--muted)"></i></div>
+        <div class="file"><span class="ic"><i data-i="file" data-s="20"></i></span><span class="sp" style="display:flex;flex-direction:column;gap:2px"><span class="t15 ell">tears-of-steel-4k.torrent</span><span class="m13">9 Nov</span></span><i data-i="right" data-s="18" style="color:var(--muted)"></i></div>
+        <div class="file" style="opacity:.55"><span class="ic"><i data-i="file" data-s="20"></i></span><span class="sp" style="display:flex;flex-direction:column;gap:2px"><span class="t15 ell">ubuntu-24.04.1.torrent</span><span class="m13">Already added</span></span><i data-i="check" data-s="18" style="color:var(--muted)"></i></div>
+      </div>
+    </div>
+    <p class="note">Lists .torrent files in one folder on the card, newest first. Ones already added are greyed out. Tap a file to choose what to download from it.</p>
+  </section>
+
+  <!-- 11. Metadata wait -->
+  <section class="shot">
+    <h3>Add <small>magnet, getting the file list</small></h3>
+    <div class="scr" style="--c:var(--purple)">
+      <div class="top">
+        <a class="round"><i data-i="x" data-s="22" data-w="2.2"></i></a>
+        <h1>New torrent</h1>
+      </div>
+      <div style="flex:1;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:12px;text-align:center">
+        <span style="width:72px;height:72px;border-radius:36px;display:flex;align-items:center;justify-content:center;color:var(--purple);background:color-mix(in srgb,var(--purple) 14%,#000)"><i data-i="magnet" data-s="28"></i></span>
+        <div class="t17" style="margin-top:6px">Getting the file list</div>
+        <div class="m14" style="line-height:1.45">From 3 peers · 0:14</div>
+        <div class="m13 ell" style="max-width:300px;margin-top:6px">archlinux-2026.11.01-x86_64</div>
+      </div>
+      <a class="btn" style="color:var(--text)">Download everything, skip choosing</a>
+    </div>
+    <p class="note">A magnet link has no file list until peers send it. The screen waits here, then moves on to the picker. The bottom button skips the picker and starts the whole torrent.</p>
+  </section>
+
+  <!-- 12. Choose + start -->
+  <section class="shot">
+    <h3>Add <small>choose files and start</small></h3>
+    <div class="scr" data-files="add">
+      <div class="top">
+        <a class="round"><i data-i="x" data-s="22" data-w="2.2"></i></a>
+        <h1 class="ell">Tears of Steel 4K</h1>
+        <a class="round" style="width:auto;padding:0 14px;font:600 14px Inter;color:var(--blue)">All</a>
+      </div>
+      <div class="crumb m13"><i data-i="sd" data-s="16"></i><span>Saves to /sd/downloads · 21.4 GB free</span></div>
+      <div class="card files" data-list></div>
+      <div class="row" style="flex:none;height:52px">
+        <div class="sp" style="display:flex;flex-direction:column;gap:2px">
+          <span class="t15" data-sum-size></span>
+          <span class="m13" data-sum-count></span>
+        </div>
+        <a class="btn solid" style="--c:var(--blue);width:140px"><i data-i="down" data-s="20" data-w="2.4"></i>Start</a>
+      </div>
+    </div>
+    <p class="note">The same picker as above, with Start in place of Done. Everything is picked at first. If the picked files will not fit on the card, Start turns orange and says so.</p>
+  </section>
+</div>
+
+<h2 class="group">Status and settings</h2>
+<div class="grid">
+
+  <!-- 13. Settings -->
+  <section class="shot">
+    <h3>Settings</h3>
+    <div class="scr">
+      <div class="top">
+        <a class="round"><i data-i="left" data-s="22" data-w="2.2"></i></a>
+        <h1>Settings</h1>
+      </div>
+      <div class="card" style="padding:12px 16px;display:flex;flex-direction:column;gap:8px;flex:none">
+        <div class="row"><span class="t15 sp" style="font-weight:500">SD card</span><span class="m14">42.6 of 64 GB</span></div>
+        <div class="bar" style="height:8px;display:flex;gap:2px;background:var(--track)">
+          <i style="width:52%;border-radius:4px 0 0 4px"></i><i style="width:15%;background:var(--grey);border-radius:0"></i>
+        </div>
+        <div class="row m13" style="gap:14px"><span class="row" style="gap:6px"><b style="width:8px;height:8px;border-radius:4px;background:var(--blue)"></b>Downloads 33 GB</span><span class="row" style="gap:6px"><b style="width:8px;height:8px;border-radius:4px;background:var(--grey)"></b>Other 9.6 GB</span></div>
+      </div>
+      <a class="card btn" style="justify-content:space-between;padding:0 12px 0 16px;height:48px;font-weight:500;flex:none"><span>Speed limits</span><span class="row m14" style="gap:4px">↓ None · ↑ 500 KB/s<i data-i="right" data-s="18"></i></span></a>
+      <a class="card btn" style="justify-content:space-between;padding:0 12px 0 16px;height:48px;font-weight:500;flex:none"><span>Seeding</span><span class="row m14" style="gap:4px">Until ratio 1.0<i data-i="right" data-s="18"></i></span></a>
+      <a class="card btn" style="justify-content:space-between;padding:0 12px 0 16px;height:48px;font-weight:500;flex:none"><span>Running at once</span><span class="row m14" style="gap:4px">2<i data-i="right" data-s="18"></i></span></a>
+      <a class="card btn" style="justify-content:space-between;padding:0 12px 0 16px;height:48px;font-weight:500;flex:none"><span>Screen</span><span class="row m14" style="gap:4px">60% · 1 min<i data-i="right" data-s="18"></i></span></a>
+      <a class="card btn" style="justify-content:space-between;padding:0 12px 0 16px;height:48px;font-weight:500;flex:none"><span>Wi-Fi</span><span class="row m14" style="gap:4px">Home-5G<i data-i="right" data-s="18"></i></span></a>
+    </div>
+    <p class="note">Rows in the AC Settings style. The storage card sits on top because a full card is the usual way a download fails. Wi-Fi and Screen reuse the AC firmware's setup and brightness screens.</p>
+  </section>
+
+  <!-- 14. Speed limits -->
+  <section class="shot">
+    <h3>Speed limits</h3>
+    <div class="scr">
+      <div class="top">
+        <a class="round"><i data-i="left" data-s="22" data-w="2.2"></i></a>
+        <h1>Speed limits</h1>
+      </div>
+      <div class="card" style="padding:12px 12px 12px 16px;display:flex;flex-direction:column;gap:10px;flex:none">
+        <div class="row"><span class="row sp" style="gap:6px;font-size:15px;font-weight:500"><i data-i="down" data-s="18" style="color:var(--blue)"></i>Download</span><span class="m14">No limit</span></div>
+        <div class="pills"><span>1 MB/s</span><span>3 MB/s</span><span>5 MB/s</span><span class="on">None</span></div>
+      </div>
+      <div class="card" style="padding:12px 12px 12px 16px;display:flex;flex-direction:column;gap:10px;flex:none">
+        <div class="row"><span class="row sp" style="gap:6px;font-size:15px;font-weight:500"><i data-i="up" data-s="18" style="color:var(--green)"></i>Upload</span><span class="m14">500 KB/s</span></div>
+        <div class="pills"><span>100 KB</span><span class="on">500 KB</span><span>1 MB</span><span>None</span></div>
+      </div>
+      <div class="card" style="padding:12px 12px 12px 16px;display:flex;flex-direction:column;gap:10px;flex:none">
+        <div class="row"><span class="row sp" style="gap:6px;font-size:15px;font-weight:500"><i data-i="moon" data-s="18" style="color:var(--purple)"></i>Slower at night</span><span class="m14">00:00–07:00</span></div>
+        <div class="row" style="gap:10px"><span class="m13 sp">Halves both limits while the screen sleeps at night</span>
+          <span style="width:52px;height:30px;border-radius:15px;background:var(--blue);position:relative;flex:none"><i style="position:absolute;right:3px;top:3px;width:24px;height:24px;border-radius:12px;background:#fff"></i></span></div>
+      </div>
+    </div>
+    <p class="note">The pill grid from the AC Screen sleep setting. The night option is a suggestion; drop it if you don't want it.</p>
+  </section>
+
+  <!-- 15. Standby -->
+  <section class="shot">
+    <h3>Standby <small>screen asleep</small></h3>
+    <div class="scr" style="padding:24px 20px 32px;align-items:center;justify-content:space-between;color:var(--clock)">
+      <span class="cap" style="font-size:13px;font-weight:500">2 downloading · 1 seeding</span>
+      <div style="display:flex;flex-direction:column;align-items:center;gap:8px">
+        <span style="font-size:96px;font-weight:300;letter-spacing:-.04em;line-height:1">21:40</span>
+        <span style="font-size:16px;color:var(--muted)">Sat 14 Nov</span>
+        <span class="row" style="font-size:16px;color:var(--muted);margin-top:14px;gap:14px"><span class="row" style="gap:4px"><i data-i="down" data-s="16" data-w="2.4"></i>2.4 MB/s</span><span class="row" style="gap:4px"><i data-i="up" data-s="16" data-w="2.4"></i>310 KB/s</span></span>
+      </div>
+      <div style="width:200px;display:flex;flex-direction:column;gap:8px;align-items:center">
+        <div class="bar" style="width:100%;height:4px;background:#1a1d22"><i style="width:58%;background:#3B5F7A"></i></div>
+        <span class="m13" style="color:#5A616C">58% of 4.6 GB · 6 min</span>
+      </div>
+    </div>
+    <p class="note">The AC standby clock with the transfer state in place of the room reading. It is dim and dark so it does not burn into the AMOLED; any touch wakes the list.</p>
+  </section>
+
+  <!-- 16. Done notice -->
+  <section class="shot">
+    <h3>Finished <small>notice</small></h3>
+    <div class="scr" style="--c:var(--teal)">
+      <div class="top" style="opacity:.35"><h1>Downloads</h1><div class="status">21:40</div></div>
+      <div class="dim" style="background:rgba(0,0,0,.6)"></div>
+      <div class="sheet" style="top:auto;align-items:center;text-align:center;padding:28px 16px 16px;gap:12px">
+        <span style="width:72px;height:72px;border-radius:36px;display:flex;align-items:center;justify-content:center;color:var(--teal);background:color-mix(in srgb,var(--teal) 14%,#000)"><i data-i="check" data-s="32" data-w="2.6"></i></span>
+        <div class="t17">Download finished</div>
+        <div class="m14" style="margin-top:-6px">Sintel (2010) 4K · 3.9 GB</div>
+        <div class="m13">Seeding until ratio 1.0</div>
+        <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;width:100%;margin-top:6px">
+          <a class="btn">Close</a>
+          <a class="btn tint">Details</a>
+        </div>
+      </div>
+    </div>
+    <p class="note">Shown once when a download completes, even from standby. It closes by itself after a minute.</p>
+  </section>
+</div>
+<div style="height:48px"></div>
+
+<script>
+// Lucide 0.4xx paths (ISC), the subset these screens use.
+const I={
+  wifi:'<path d="M5 12.55a11 11 0 0 1 14.08 0M1.42 9a16 16 0 0 1 21.16 0M8.53 16.11a6 6 0 0 1 6.95 0M12 20h.01"/>',
+  plus:'<path d="M5 12h14M12 5v14"/>', minus:'<path d="M5 12h14"/>',
+  sliders:'<path d="M4 21v-7M4 10V3M12 21v-9M12 8V3M20 21v-5M20 12V3M2 14h4M10 8h4M18 16h4"/>',
+  down:'<path d="M12 5v14M19 12l-7 7-7-7"/>', up:'<path d="M12 19V5M5 12l7-7 7 7"/>',
+  pause:'<rect x="14" y="4" width="4" height="16" rx="1"/><rect x="6" y="4" width="4" height="16" rx="1"/>',
+  play:'<path d="M6 3l14 9-14 9z"/>',
+  refresh:'<path d="M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8"/><path d="M3 3v5h5"/>',
+  left:'<path d="m15 18-6-6 6-6"/>', right:'<path d="m9 18 6-6-6-6"/>',
+  x:'<path d="M18 6 6 18M6 6l12 12"/>', check:'<path d="M20 6 9 17l-5-5"/>',
+  folder:'<path d="M20 20a2 2 0 0 0 2-2V8a2 2 0 0 0-2-2h-7.9a2 2 0 0 1-1.69-.9L9.6 3.9A2 2 0 0 0 7.93 3H4a2 2 0 0 0-2 2v13a2 2 0 0 0 2 2Z"/>',
+  file:'<path d="M15 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7Z"/><path d="M14 2v4a2 2 0 0 0 2 2h4"/>',
+  film:'<rect x="3" y="3" width="18" height="18" rx="2"/><path d="M7 3v18M3 7.5h4M3 12h18M3 16.5h4M17 3v18M17 7.5h4M17 16.5h4"/>',
+  trash:'<path d="M3 6h18M19 6v14c0 1-1 2-2 2H7c-1 0-2-1-2-2V6M8 6V4c0-1 1-2 2-2h4c1 0 2 1 2 2v2"/>',
+  phone:'<rect x="5" y="2" width="14" height="20" rx="2"/><path d="M12 18h.01"/>',
+  sd:'<path d="M10 2v2M14 2v2M18 2v2"/><path d="M6 2h12a2 2 0 0 1 2 2v16a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V7l5-5"/>',
+  magnet:'<path d="m6 15-4-4 6.75-6.77a7.79 7.79 0 0 1 11 11L13 22l-4-4 6.39-6.36a2.14 2.14 0 0 0-3-3L6 15M5 8l4 4M12 15l4 4"/>',
+  moon:'<path d="M12 3a6 6 0 0 0 9 9 9 9 0 1 1-9-9Z"/>'
+};
+function drawIcons(root){
+  root.querySelectorAll('i[data-i]').forEach(el=>{
+    const s=el.dataset.s||20,w=el.dataset.w||2;
+    el.outerHTML=`<svg width="${s}" height="${s}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="${w}" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="flex:none;${el.getAttribute('style')||''}">${I[el.dataset.i]}</svg>`;
+  });
+}
+
+// Placeholder QR: finder squares and a seeded pattern.
+(function(){
+  const q=document.getElementById('qr');let r=7,h='';
+  const fp=(x,y,ox,oy)=>{const dx=x-ox,dy=y-oy;if(dx<0||dy<0||dx>6||dy>6)return null;return dx==0||dy==0||dx==6||dy==6||(dx>1&&dx<5&&dy>1&&dy<5)};
+  for(let y=0;y<25;y++)for(let x=0;x<25;x++){
+    let v=fp(x,y,0,0);if(v===null)v=fp(x,y,18,0);if(v===null)v=fp(x,y,0,18);
+    if(v===null){ if((x<8&&y<8)||(x>16&&y<8)||(x<8&&y>16)) v=false; else {r=(r*1103515245+12345)&0x7fffffff;v=(r>>16)%2==0;} }
+    h+=v?'<i></i>':'<span></span>';
+  }
+  q.innerHTML=h;
+})();
+
+// File trees for the pickers. Sizes in MB.
+const trees={
+  sintel:{name:'Sintel (2010) 4K',kids:[
+    {name:'Sintel.2010.4K.mkv',size:3840,on:true},
+    {name:'Subtitles',kids:[{name:'en.srt',size:.1,on:true},{name:'pt.srt',size:.1,on:true},{name:'de.srt',size:.1,on:true},{name:'fr.srt',size:.1,on:true}]},
+    {name:'Extras',kids:[{name:'Making of.mkv',size:640,on:true},{name:'Trailer.mkv',size:96,on:false},{name:'Poster.jpg',size:2.1,on:true},{name:'Concept art',kids:[{name:'01.png',size:4,on:false},{name:'02.png',size:4,on:false}]}]},
+    {name:'Sintel.2010.1080p.mkv',size:1430,on:false},
+    {name:'README.txt',size:.004,on:true}
+  ]},
+  tears:{name:'Tears of Steel 4K',kids:[
+    {name:'tears_of_steel_4k.mov',size:6200,on:true},
+    {name:'tears_of_steel_1080p.mov',size:1900,on:true},
+    {name:'Subtitles',kids:[{name:'en.srt',size:.1,on:true},{name:'es.srt',size:.1,on:true},{name:'it.srt',size:.1,on:true}]},
+    {name:'Soundtrack',kids:[{name:'01 Main title.flac',size:42,on:true},{name:'02 Ruins.flac',size:51,on:true}]},
+    {name:'LICENSE.txt',size:.003,on:true}
+  ]}
+};
+const leaves=n=>n.kids?n.kids.flatMap(leaves):[n];
+const state=n=>{const l=leaves(n),c=l.filter(f=>f.on).length;return c==0?'off':c==l.length?'on':'part'};
+const sz=n=>leaves(n).reduce((a,f)=>a+f.size,0);
+const fmt=mb=>mb>=1024?(mb/1024).toFixed(1)+' GB':mb>=1?Math.round(mb)+' MB':Math.max(1,Math.round(mb*1024))+' KB';
+const setAll=(n,v)=>leaves(n).forEach(f=>f.on=v);
+
+function renderPicker(scr,tree,folder){
+  const list=scr.querySelector('[data-list]');
+  const nodes=folder?tree.kids.find(k=>k.name==folder).kids:tree.kids;
+  list.innerHTML=nodes.map((n,i)=>{
+    const st=state(n),dir=!!n.kids;
+    const box=st=='on'?'<i data-i="check" data-s="16" data-w="3"></i>':st=='part'?'<i data-i="minus" data-s="16" data-w="3"></i>':'';
+    const meta=dir?`${leaves(n).length} files · ${fmt(sz(n))}`:fmt(n.size);
+    return `<div class="file ${dir?'dir':''} ${st=='off'?'off':''}" data-k="${i}">
+      <span class="box ${st}">${box}</span>
+      <span class="ic"><i data-i="${dir?'folder':/\.(mkv|mov)$/.test(n.name)?'film':'file'}" data-s="20"></i></span>
+      <span class="sp" style="display:flex;flex-direction:column;gap:1px"><span class="t15 ell nm">${n.name}</span>${dir?`<span class="m13">${meta}</span>`:''}</span>
+      ${dir?'<i data-i="right" data-s="18" style="color:var(--muted)"></i>':`<span class="m13">${meta}</span>`}</div>`;
+  }).join('');
+  drawIcons(list);
+  const all=leaves(tree),on=all.filter(f=>f.on);
+  scr.querySelector('[data-sum-size]').textContent=fmt(on.reduce((a,f)=>a+f.size,0))+' picked';
+  scr.querySelector('[data-sum-count]').textContent=`${on.length} of ${all.length} files · of ${fmt(sz(tree))}`;
+  list.querySelectorAll('.file').forEach(row=>row.onclick=()=>{
+    const n=nodes[row.dataset.k];setAll(n,state(n)!='on');renderPicker(scr,tree,folder);
+  });
+}
+document.querySelectorAll('[data-files]').forEach(scr=>{
+  const k=scr.dataset.files;
+  const tree=k=='add'?trees.tears:trees.sintel;
+  const folder=k=='Extras'?'Extras':null;
+  scr.querySelector('.top .round:last-child').onclick=()=>{const v=state(tree)!='on';setAll(tree,v);document.querySelectorAll('[data-files]').forEach(s=>s.redraw&&s.redraw());};
+  scr.redraw=()=>renderPicker(scr,tree,folder);
+  scr.redraw();
+});
+// The two Sintel pickers share one tree; keep them in step.
+document.addEventListener('click',e=>{if(e.target.closest('[data-files]'))document.querySelectorAll('[data-files]').forEach(s=>s.redraw());});
+drawIcons(document);
+// ?shot=N shows only screen N (1-based) at the panel's size, for PNG export.
+const one=new URLSearchParams(location.search).get('shot');
+if(one){
+  const s=document.querySelectorAll('.scr')[one-1];
+  document.body.innerHTML='';document.body.appendChild(s);
+  s.style.borderRadius='0';s.style.outline='none';
+}
+</script>
+</body>
+</html>
