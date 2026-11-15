@@ -21,6 +21,7 @@ static const char *const SLEEP_WORDS[] = {"30 s", "1 min", "5 min", "never"};
 
 static void to_settings(int) { show(Screen::Settings); }
 static void to_list(int) { show(Screen::List); }
+static void to_power(int) { show(Screen::Power); }
 static void go(int s) { show((Screen)s); }
 
 static lv_obj_t *setting_row(lv_obj_t *s, int y, const char *label, const char *value, Screen to, bool nav = true) {
@@ -82,6 +83,7 @@ static void sd_box(lv_obj_t *s) {
 
 void settings_screen(lv_obj_t *s) {
   header(s, "Settings", to_list);
+  round_button(s, W - PAD - 44, 16, &ticon_power_20, theme::text, to_power);
   sd_box(s);
   char x[48];
   // Short enough for the row: only the limits that are set.

@@ -24,6 +24,8 @@ Use the normal `torrent` build.
 - [ ] Restart mid-download: every torrent comes back (`list.txt`), at the same progress, and carries on.
 - [ ] Pull the power mid-download (not a clean restart): it comes back and rechecks rather than corrupting.
 - [ ] Paused torrents stay paused after a restart.
+- [ ] Settings > Power > Restart mid-download: the log says "[engine] stopped in N ms" (under 9 s), and the torrent comes back at the same progress with no recheck from zero.
+- [ ] Settings > Power > Power off: the board switches off (or sleeps until BOOT, if USB keeps it powered); PWR brings it back with the downloads intact.
 
 ## Seeding
 - [ ] A finished torrent seeds to the set ratio, then stops; with seeding off it stops straight away.

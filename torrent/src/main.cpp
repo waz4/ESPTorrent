@@ -22,6 +22,7 @@
 #include "settings.h"
 #include "ui/ui.h"
 #include "net.h"
+#include "power.h"
 #include "web.h"
 
 static uint32_t tick_ms() { return millis(); }
@@ -55,6 +56,7 @@ static void serial_commands() {
     else if (n == 1 && line[0] == 'a') tui::show(tui::Screen::Standby);
     else if (n == 1 && line[0] == 'b') tui::show(tui::Screen::Web);
     else if (n == 1 && line[0] == 'c') tui::go_wifi();
+    else if (n == 1 && line[0] == 'p') tui::show(tui::Screen::Power);
     else if (n == 1 && line[0] == 'w') net::drop();  // test: as if the router went away
     else if (n > 1 && line[0] == 'm') engine::add_magnet(line + 1, true, true);
     else if (n > 2 && line[0] == 't' && sscanf(line + 1, "%d,%d", &tap_x, &tap_y) == 2) {
@@ -83,6 +85,7 @@ void setup() {
   tzset();
   if (!board::begin()) halt("IO expander");
   rtc::begin();
+  power::begin();
 
   lv_init();
   lv_tick_set_cb(tick_ms);
@@ -105,6 +108,7 @@ void loop() {
   serial_commands();
   web::tick();
   settings::tick();
+  power::tick();
   switch (buttons::poll()) {
     case buttons::Event::Boot: tui::key_boot(); break;
     case buttons::Event::Pwr: tui::key_pwr(); break;

@@ -19,7 +19,7 @@
 namespace tui {
 
 enum class Screen : uint8_t {
-  List, Detail, Files, Add, Meta, Settings, Limits, Seeding, Running, Display, Standby, Web, Wifi
+  List, Detail, Files, Add, Meta, Settings, Limits, Seeding, Running, Display, Standby, Web, Wifi, Power
 };
 
 // ---- Called from main ----
@@ -58,6 +58,7 @@ void seeding(lv_obj_t *s);
 void running(lv_obj_t *s);
 void display_screen(lv_obj_t *s);
 void web_screen(lv_obj_t *s);
+void power_screen(lv_obj_t *s);
 void wifi_screen(lv_obj_t *s);  // the setup hotspot and its QR code
 void go_wifi(int = 0);           // opens the hotspot and that screen
 void standby(lv_obj_t *s);

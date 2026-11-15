@@ -62,6 +62,11 @@ struct File {
 // Mounts the SD card and starts aria2. Call once, after Wi-Fi is started.
 void begin();
 bool sd_ok();
+
+// Before a restart or power-off: saves the list and aria2's session, closes the
+// files and stops aria2 (a few seconds at most). stopped() says when it is safe.
+void stop();
+bool stopped();
 const char *download_dir();  // "/sd/downloads"
 const char *torrent_dir();   // "/sd/torrents", where .torrent files are listed from
 

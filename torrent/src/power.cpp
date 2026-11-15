@@ -1,0 +1,98 @@
+#include "power.h"
+
+#include <Arduino.h>
+#include <SD_MMC.h>
+#include <Wire.h>
+#include <esp_sleep.h>
+
+#include "engine.h"
+#include "hal/display.h"
+
+namespace power {
+
+static constexpr uint8_t AXP = 0x34;
+static constexpr uint8_t STATUS1 = 0x00, STATUS2 = 0x01, COMMON = 0x10, GAUGE_EN = 0x18, PERCENT = 0xA4;
+static constexpr uint32_t WAIT_MAX = 9000;  // the engine gets this long to stop
+
+static bool axp = false;
+static Action want = Action::None;
+static uint32_t asked = 0;
+static bool stopping = false;
+
+static int rd(uint8_t reg) {
+  Wire.beginTransmission(AXP);
+  Wire.write(reg);
+  if (Wire.endTransmission(false) != 0 || Wire.requestFrom(AXP, (uint8_t)1) != 1) return -1;
+  return Wire.read();
+}
+
+static bool wr(uint8_t reg, uint8_t v) {
+  Wire.beginTransmission(AXP);
+  Wire.write(reg);
+  Wire.write(v);
+  return Wire.endTransmission() == 0;
+}
+
+void begin() {
+  const int g = rd(GAUGE_EN);
+  axp = g >= 0;
+  if (axp && !(g & 0x08)) wr(GAUGE_EN, g | 0x08);  // the fuel gauge, for the battery's percent
+  Serial.printf("[power] AXP2101 %s\n", axp ? "found" : "not answering: power-off unavailable");
+}
+
+void request(Action a) {
+  if (want != Action::None || a == Action::None) return;
+  want = a;
+  asked = millis();
+  stopping = false;
+  Serial.printf("[power] %s requested\n", a == Action::Off ? "power-off" : "restart");
+}
+
+Action pending() { return want; }
+
+Battery battery() {
+  Battery b;
+  const int s1 = rd(STATUS1), s2 = rd(STATUS2);
+  if (s1 < 0 || s2 < 0) return b;
+  b.usb = s1 & 0x20;
+  b.present = s1 & 0x08;
+  b.charging = ((s2 >> 5) & 3) == 1;
+  if (b.present) {
+    const int p = rd(PERCENT);
+    if (p >= 0 && p <= 100) b.percent = p;
+  }
+  return b;
+}
+
+void tick() {
+  if (want == Action::None) return;
+  // A moment for the screen to say what is happening before anything blocks.
+  if (millis() - asked < 400) return;
+  if (!stopping) {
+    stopping = true;
+    engine::stop();
+  }
+  if (!engine::stopped() && millis() - asked < WAIT_MAX) return;
+  if (!engine::stopped()) Serial.println("[power] the engine did not stop in time; going anyway");
+  SD_MMC.end();
+  Serial.flush();
+  if (want == Action::Off && axp) {
+    Serial.println("[power] off");
+    Serial.flush();
+    const int c = rd(COMMON);
+    wr(COMMON, (c < 0 ? 0 : c) | 0x01);
+    delay(1500);
+    // Still here (the chip kept the power on): sleep as deep as the ESP32 goes,
+    // until the BOOT key.
+    Serial.println("[power] still powered: deep sleep until BOOT");
+    Serial.flush();
+    display::set_brightness(0);
+    esp_sleep_enable_ext0_wakeup(GPIO_NUM_0, 0);
+    esp_deep_sleep_start();
+  }
+  Serial.println("[power] restarting");
+  Serial.flush();
+  esp_restart();
+}
+
+}  // namespace power

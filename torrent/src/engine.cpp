@@ -182,6 +182,10 @@ struct Cmd {
 };
 
 static std::deque<Cmd> cmds;
+static volatile bool stop_wanted = false, halted = false, running = false;
+
+void stop() { stop_wanted = true; }
+bool stopped() { return !running || halted; }
 
 static void post(Cmd c) {
   std::lock_guard<std::mutex> g(lock);
@@ -731,6 +735,28 @@ static void task(void *) {
 
   uint32_t last = 0;
   for (;;) {
+    if (stop_wanted) {
+      // aria2 tells the trackers, writes the .aria2 files and, in sessionFinal,
+      // session.txt. A tracker that does not answer gets 3 s, then it is forced.
+      Serial.println("[engine] stopping");
+      save_list();
+      aria2::shutdown(session, false);
+      const uint32_t t0 = millis();
+      bool forced = false;
+      while (aria2::run(session, aria2::RUN_ONCE) == 1) {
+        if (!forced && millis() - t0 > 3000) {
+          aria2::shutdown(session, true);
+          forced = true;
+        }
+        if (millis() - t0 > 6000) break;
+        vTaskDelay(1);
+      }
+      aria2::sessionFinal(session);
+      session = nullptr;
+      Serial.printf("[engine] stopped in %u ms\n", (unsigned)(millis() - t0));
+      halted = true;
+      vTaskDelete(nullptr);
+    }
     for (;;) {
       Cmd c;
       {
@@ -788,6 +814,7 @@ void begin() {
   if (!sd) return;  // nowhere to download to
   // Allocations of 4 KB and up go to PSRAM; C++ objects all do (psram_new.cpp).
   heap_caps_malloc_extmem_enable(4096);
+  running = true;
   xTaskCreatePinnedToCore(task, "aria2", ARIA2_STACK, nullptr, 2, nullptr, 0);
 }
 

@@ -68,6 +68,7 @@ static void render(void *) {
     case Screen::Standby: standby(s); break;
     case Screen::Web: web_screen(s); break;
     case Screen::Wifi: wifi_screen(s); break;
+    case Screen::Power: power_screen(s); break;
   }
   if (scroll_obj && keep) {
     lv_obj_update_layout(scroll_obj);
