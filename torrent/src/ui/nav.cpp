@@ -67,6 +67,7 @@ static void render(void *) {
     case Screen::Display: display_screen(s); break;
     case Screen::Standby: standby(s); break;
     case Screen::Web: web_screen(s); break;
+    case Screen::Wifi: wifi_screen(s); break;
   }
   if (scroll_obj && keep) {
     lv_obj_update_layout(scroll_obj);
@@ -140,7 +141,9 @@ static void power_tick() {
   const uint16_t sleep = settings::SLEEPS[settings::v.sleep];
   // Not over a file picker that is waiting for a choice: its torrent is paused until then.
   const bool choosing = picking && (active == Screen::Files || pending == Screen::Files);
-  if (!off && sleep && !choosing && active != Screen::Standby && pending != Screen::Standby &&
+  // Nor over the Wi-Fi setup's QR code, while a phone needs it.
+  const bool wifi = active == Screen::Wifi || pending == Screen::Wifi;
+  if (!off && sleep && !choosing && !wifi && active != Screen::Standby && pending != Screen::Standby &&
       lv_display_get_inactive_time(nullptr) >= sleep * 1000u)
     show(Screen::Standby);
   if ((off || wait_lift) && millis() - polled > 30) {

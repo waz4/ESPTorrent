@@ -157,6 +157,17 @@ lv_obj_t *toggle(lv_obj_t *p, int x, int y, bool on) {
   return t;
 }
 
+lv_obj_t *qr_box(lv_obj_t *p, int x, int y, const char *data) {
+  lv_obj_t *white = box(p, x, y, 172, 172, 16, 0xFFFFFF);
+  lv_obj_t *qr = lv_qrcode_create(white);
+  lv_qrcode_set_size(qr, 148);
+  lv_qrcode_set_dark_color(qr, c(0));
+  lv_qrcode_set_light_color(qr, c(0xFFFFFF));
+  lv_qrcode_update(qr, data, strlen(data));
+  lv_obj_center(qr);
+  return white;
+}
+
 lv_obj_t *fade_bottom(lv_obj_t *p, int x, int y, int w, int h) {
   lv_obj_t *o = clear(p, x, y, w, h);
   lv_obj_set_style_bg_color(o, c(0), 0);

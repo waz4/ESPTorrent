@@ -139,6 +139,12 @@ textarea:focus,input:focus{border-color:var(--blue)}
 .pill{height:48px;border-radius:12px;background:var(--surface2);font-weight:600;font-size:14px;border:2px solid transparent}
 .pill.on{border-color:var(--blue);color:var(--blue);background:rgba(70,180,255,.08)}
 .pill:hover:not(.on){background:var(--selected)}
+.chips{display:flex;gap:6px;overflow-x:auto;margin:0 -16px 12px;padding:0 16px;scrollbar-width:none}
+.chips::-webkit-scrollbar{display:none}
+.chip{flex:none;height:40px;padding:0 14px;border-radius:20px;background:var(--surface2);font-weight:600;font-size:14px;display:flex;align-items:center;gap:6px;touch-action:manipulation}
+.chip i{font-style:normal;font-weight:500;font-size:13px;color:var(--muted)}
+.chip.on{background:rgba(70,180,255,.14);color:var(--blue)}.chip.on i{color:var(--blue)}
+.chip:active{transform:scale(.94)}
 .togrow{display:flex;align-items:center;gap:12px;width:100%;text-align:left}
 .togrow>span{min-width:0}
 .togrow .sub{white-space:normal}
@@ -361,13 +367,31 @@ function header(title, back, right='') {
     <h1>${esc(title)}</h1>${right}</div>`;
 }
 
-// ---- Downloads ----
+// ---- Torrents ----
+// The filters, the same as the board's.
+const FILTERS = [['all','All'],['ongoing','Ongoing'],['completed','Completed'],['stopped','Stopped'],['new','Not started']];
+let filter = 'all';
+try { filter = localStorage.getItem('filter') || 'all'; } catch (e) {}
+if (!FILTERS.some(f => f[0] === filter)) filter = 'all';
+function kind(t) {
+  if (t.state === 'done' || t.state === 'seeding') return 'completed';
+  if (t.state === 'error') return 'stopped';
+  if (t.state === 'paused') return t.choosing ? 'new' : 'stopped';
+  if (t.state === 'waiting') return t.done > 0 ? 'ongoing' : 'new';
+  return 'ongoing';
+}
+function chipsHtml() {
+  const n = {all: S.list.length};
+  S.list.forEach(t => n[kind(t)] = (n[kind(t)] || 0) + 1);
+  return FILTERS.map(([k, label]) =>
+    `<button class="chip${k === filter ? ' on' : ''}" data-f="${k}" aria-pressed="${k === filter}">${label}<i>${n[k] || 0}</i></button>`).join('');
+}
 function buildList() {
   $('#app').innerHTML = `<div class="wrap">
-    ${header('Downloads', '', `<a class="round blue" href="#/add" aria-label="Add torrent">${ic('plus')}</a>
+    ${header('Torrents', '', `<a class="round blue" href="#/add" aria-label="Add torrent">${ic('plus')}</a>
       <a class="round" href="#/files" aria-label="Files on the card" title="Files on the card">${ic('folder')}</a>
       <a class="round" href="#/settings" aria-label="Settings">${ic('sliders')}</a>`)}
-    <div id="nb"></div><div class="speeds" id="sp"></div><div class="list" id="ls"></div></div>`;
+    <div id="nb"></div><div class="speeds" id="sp"></div><div class="chips" id="fc" role="group" aria-label="Filter"></div><div class="list" id="ls"></div></div>`;
 }
 function speedsHtml() {
   return `<span class="d">${ic('down','s')}${speed(S.down)}</span><span class="u">${ic('up','s')}${speed(S.up)}</span>
@@ -396,19 +420,31 @@ const ramNote = () => S.ram ? `<div class="warnbar">${ic('sd','s')}<span><b>No S
 function updList() {
   put($('#nb'), ramNote());
   put($('#sp'), speedsHtml());
-  const ls = $('#ls');
+  const ls = $('#ls'), fc = $('#fc');
+  fc.hidden = !S.sd || !S.list.length;
+  if (put(fc, chipsHtml())) fc.querySelectorAll('.chip').forEach(b => b.onclick = () => {
+    filter = b.dataset.f;
+    try { localStorage.setItem('filter', filter); } catch (e) {}
+    updList();
+  });
   if (!S.sd) {
     put(ls, `<div class="empty"><div class="ring">${ic('sd','l')}</div><h2>No SD card</h2>
       <p>Downloads go to the SD card. Put one in the board and restart it.</p></div>`);
     return;
   }
   if (!S.list.length) {
-    put(ls, `<div class="empty"><div class="ring">${ic('down','l')}</div><h2>Nothing downloading</h2>
+    put(ls, `<div class="empty"><div class="ring">${ic('down','l')}</div><h2>No torrents yet</h2>
       <p>Add a magnet link or a .torrent file.</p><div class="gap"></div>
       <a class="btn tint" href="#/add">${ic('plus')}Add torrent</a></div>`);
     return;
   }
-  if (!put(ls, S.list.map(t => {
+  const shown = S.list.filter(t => filter === 'all' || kind(t) === filter);
+  if (!shown.length) {
+    const label = FILTERS.find(f => f[0] === filter)[1].toLowerCase();
+    put(ls, `<div class="empty"><p>No ${filter === 'new' ? 'torrents waiting to start' : label + ' torrents'}.</p></div>`);
+    return;
+  }
+  if (!put(ls, shown.map(t => {
     const [mi, label, what] = miniFor(t);
     const col = color(t), p = t.state === 'done' ? 100 : pct(t);
     return `<div class="card t">

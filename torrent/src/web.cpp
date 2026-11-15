@@ -19,12 +19,10 @@
 #include "auth.h"
 #include "engine.h"
 #include "hal/rtc.h"
+#include "net.h"
 #include "settings.h"
+#include "setup_page.h"
 #include "ui/ui.h"
-
-#if __has_include("secrets.h")
-#include "secrets.h"
-#endif
 
 // ESP-IDF's HTTP server, not Arduino's WebServer: aria2's source folder has its
 // own base64.h, which WebServer would include in place of Arduino's. The server
@@ -546,7 +544,43 @@ static esp_err_t api_login(httpd_req_t *r, const std::string &form) {
   return send_json(r, "{}");
 }
 
+// ---- The Wi-Fi setup page, on the hotspot ---------------------------------------
+// Only this answers there: the hotspot's password is on the screen, and the
+// page there is for picking a network, nothing else. Any other address gets the
+// page too, which is what makes phones open it by themselves.
+
+static esp_err_t on_setup(httpd_req_t *r) {
+  const char *q = strchr(r->uri, '?');
+  const std::string path(r->uri, q ? q - r->uri : strlen(r->uri));
+  std::string o;
+  if (path == "/scan" && r->method == HTTP_GET) {
+    if (!net::scan_json(o)) o = "{\"busy\":true}";
+    return send_json(r, o);
+  }
+  if (path == "/status" && r->method == HTTP_GET) {
+    net::status_json(o);
+    return send_json(r, o);
+  }
+  if (path == "/connect" && r->method == HTTP_POST) {
+    std::string form, ssid, pass;
+    if (!read_body(r, form, 512)) return fail(r, "413 Payload Too Large", "Too long.");
+    field(form, "ssid", ssid);
+    field(form, "pass", pass);
+    if (ssid.empty() || ssid.size() > 32 || (!pass.empty() && (pass.size() < 8 || pass.size() > 63)))
+      return fail(r, "400 Bad Request", "That network name or password can't be right.");
+    net::pick(ssid, pass);
+    return send_json(r, "{}");
+  }
+  if (r->method != HTTP_GET) return fail(r, "404 Not Found", "No such thing.");
+  httpd_resp_set_type(r, "text/html; charset=utf-8");
+  httpd_resp_set_hdr(r, "Cache-Control", "no-store");
+  return httpd_resp_send(r, SETUP_PAGE, sizeof SETUP_PAGE - 1);
+}
+
+static bool hotspot(httpd_req_t *r) { return net::on_hotspot(httpd_req_to_sockfd(r)); }
+
 static esp_err_t on_api(httpd_req_t *r) {
+  if (hotspot(r)) return on_setup(r);
   const char *u = r->uri;
   const char *q = strchr(u, '?');
   const std::string path(u, q ? q - u : strlen(u)), query = q ? q + 1 : "";
@@ -585,6 +619,7 @@ static esp_err_t on_api(httpd_req_t *r) {
 }
 
 static esp_err_t on_page(httpd_req_t *r) {
+  if (hotspot(r)) return on_setup(r);
   httpd_resp_set_type(r, "text/html; charset=utf-8");
   httpd_resp_set_hdr(r, "Cache-Control", "no-cache");
   httpd_resp_set_hdr(r, "X-Frame-Options", "DENY");
@@ -593,6 +628,7 @@ static esp_err_t on_page(httpd_req_t *r) {
 }
 
 static esp_err_t on_other(httpd_req_t *r) {
+  if (hotspot(r)) return on_setup(r);
   httpd_resp_set_status(r, "404 Not Found");
   return httpd_resp_send(r, nullptr, 0);
 }
@@ -612,33 +648,29 @@ static void start_server() {
       {"/api/*", HTTP_GET, on_api, nullptr},
       {"/api/*", HTTP_POST, on_api, nullptr},
       {"/*", HTTP_GET, on_other, nullptr},
+      {"/*", HTTP_POST, on_other, nullptr},
   };
   for (const auto &u : uris) httpd_register_uri_handler(server, &u);
   MDNS.begin("esptorrent");
   MDNS.addService("http", "tcp", 80);
-  Serial.printf("[web] http://%s/ and http://esptorrent.local/\n", WiFi.localIP().toString().c_str());
+  Serial.println("[web] server up");
 }
 
 void begin() {
   auth::begin();
   sntp_set_time_sync_notification_cb([](timeval *) { ntp_synced = true; });
-  WiFi.persistent(false);
-  WiFi.mode(WIFI_STA);
-  WiFi.setSleep(false);  // modem sleep costs throughput
-  WiFi.setHostname("esptorrent");
-  WiFi.setAutoReconnect(true);
-#if defined(WIFI_SSID) && defined(WIFI_PASSWORD)
-  WiFi.begin(WIFI_SSID, WIFI_PASSWORD);
-  Serial.printf("[web] joining %s\n", WIFI_SSID);
-#else
-  WiFi.begin();
-  Serial.println("[web] no include/secrets.h: trying the network the Wi-Fi driver saved");
-#endif
+  net::begin();
   configTzTime(getenv("TZ") ? getenv("TZ") : "WET0WEST,M3.5.0/1,M10.5.0", "pool.ntp.org", "time.google.com");
 }
 
+static bool was_up = false;
+
 void tick() {
-  if (WiFi.status() == WL_CONNECTED && !server) start_server();
+  net::tick();
+  const bool up = connected();
+  if ((up || net::setup() != net::Setup::Off) && !server) start_server();
+  if (up && !was_up && server) Serial.printf("[web] http://%s/ and http://esptorrent.local/\n", WiFi.localIP().toString().c_str());
+  was_up = up;
   if (ntp_synced) {
     ntp_synced = false;
     rtc::save();
@@ -668,13 +700,8 @@ void tick() {
   }
 }
 
-bool connected() { return WiFi.status() == WL_CONNECTED; }
-
-const char *ssid() {
-  static String s;
-  s = connected() ? WiFi.SSID() : String();
-  return s.c_str();
-}
+bool connected() { return net::connected(); }
+const char *ssid() { return net::ssid(); }
 
 void url(char *buf, size_t n) {
   if (connected())

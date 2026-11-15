@@ -7,6 +7,7 @@
 #include <algorithm>
 #include <vector>
 
+#include "../net.h"
 #include "../web.h"
 #include "ui.h"
 
@@ -90,20 +91,17 @@ static void phone(lv_obj_t *s, int top) {
     lv_obj_t *i = icon(card, &ticon_wifi_28, theme::muted, (CW - 28) / 2, 90);
     (void)i;
     line(card, "Wi-Fi is not connected", &inter_15_600, theme::text, 0, 136, CW, LV_TEXT_ALIGN_CENTER);
-    lv_obj_t *d = text(card, "The web page needs the board on your network (include/secrets.h).", &inter_13_500,
-                       theme::muted, 24, 162);
+    lv_obj_t *d = text(card,
+                       net::configured() ? "Trying to get back on the network. Or set up another one."
+                                         : "The web page needs the board on your Wi-Fi.",
+                       &inter_13_500, theme::muted, 24, 162);
     lv_obj_set_width(d, CW - 48);
     lv_obj_set_style_text_align(d, LV_TEXT_ALIGN_CENTER, 0);
+    button(card, 16, 214, CW - 32, 48, "Set up Wi-Fi", &ticon_wifi_20, 0x46B4FF, Style::Tint, go_wifi);
     return;
   }
   const int card_h = H - 18 - top, qy = (card_h - 172 - 12 - 40) / 2;
-  lv_obj_t *white = box(card, (CW - 172) / 2, qy, 172, 172, 16, 0xFFFFFF);
-  lv_obj_t *qr = lv_qrcode_create(white);
-  lv_qrcode_set_size(qr, 148);
-  lv_qrcode_set_dark_color(qr, c(0));
-  lv_qrcode_set_light_color(qr, c(0xFFFFFF));
-  lv_qrcode_update(qr, url, strlen(url));
-  lv_obj_center(qr);
+  qr_box(card, (CW - 172) / 2, qy, url);
   line(card, "Scan to open the web page", &inter_15_600, theme::text, 0, qy + 172 + 12, CW, LV_TEXT_ALIGN_CENTER);
   line(card, "or open esptorrent.local on the same Wi-Fi", &inter_13_500, theme::muted, 0, qy + 172 + 34, CW,
        LV_TEXT_ALIGN_CENTER);
@@ -148,7 +146,12 @@ static void sd_card(lv_obj_t *s, int top) {
   fade_bottom(s, PAD, H - 28, CW, 28);
 }
 
+static bool add_online;
+static bool add_update() { return add_sd || web::connected() == add_online; }  // the QR code needs the network
+
 void add(lv_obj_t *s) {
+  add_online = web::connected();
+  on_update(add_update);
   header(s, "Add torrent", back);
   segment(s);
   int top = 128;

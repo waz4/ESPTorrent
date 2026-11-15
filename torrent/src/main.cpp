@@ -21,6 +21,7 @@
 #include "hal/touch.h"
 #include "settings.h"
 #include "ui/ui.h"
+#include "net.h"
 #include "web.h"
 
 static uint32_t tick_ms() { return millis(); }
@@ -52,6 +53,9 @@ static void serial_commands() {
     if (n == 1 && line[0] == 's') display::capture_usb();
     else if (n == 1 && line[0] >= '0' && line[0] <= '9') tui::show((tui::Screen)(line[0] - '0'));
     else if (n == 1 && line[0] == 'a') tui::show(tui::Screen::Standby);
+    else if (n == 1 && line[0] == 'b') tui::show(tui::Screen::Web);
+    else if (n == 1 && line[0] == 'c') tui::go_wifi();
+    else if (n == 1 && line[0] == 'w') net::drop();  // test: as if the router went away
     else if (n > 1 && line[0] == 'm') engine::add_magnet(line + 1, true, true);
     else if (n > 2 && line[0] == 't' && sscanf(line + 1, "%d,%d", &tap_x, &tap_y) == 2) {
       tap_at = {tap_x, tap_y};

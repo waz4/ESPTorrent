@@ -1,5 +1,6 @@
-// Downloads: one card per torrent, newest first; the speeds and the free space
-// under the header; Add and Settings in it.
+// Torrents: one card per torrent, newest first; the speeds and the free space
+// under the header; Add and Settings in it; filter chips over the cards.
+#include <ctype.h>
 #include <stdio.h>
 
 #include <vector>
@@ -9,7 +10,7 @@
 
 namespace tui {
 
-static constexpr int CARD_H = 78, GAP = 8, LIST_Y = 98;
+static constexpr int CARD_H = 78, GAP = 8, CHIPS_Y = 96, LIST_Y = 142;
 static constexpr uint32_t PAUSED_BAR = 0x5A616C;
 
 struct Card {
@@ -20,6 +21,69 @@ struct Card {
 };
 static std::vector<Card> cards;
 static lv_obj_t *l_down, *l_up, *l_free, *wifi;
+
+// The filters, the same as the web page's.
+enum Filter { All, Ongoing, Completed, Stopped, NotStarted, FILTERS };
+static const char *const FILTER_NAMES[FILTERS] = {"All", "Ongoing", "Completed", "Stopped", "Not started"};
+static int filter = All;
+static lv_obj_t *counts[FILTERS];
+
+static Filter kind(const engine::Torrent &t) {
+  using engine::State;
+  switch (t.state) {
+    case State::Done:
+    case State::Seeding: return Completed;
+    case State::Error: return Stopped;
+    case State::Paused: return t.choosing ? NotStarted : Stopped;
+    case State::Waiting: return t.done > 0 ? Ongoing : NotStarted;
+    default: return Ongoing;  // Metadata, Downloading
+  }
+}
+
+static bool shown(const engine::Torrent &t) { return filter == All || kind(t) == filter; }
+
+static void set_filter(int f) {
+  filter = f;
+  rebuild();
+}
+
+static void count_text() {
+  int n[FILTERS] = {(int)snap.list.size()};
+  for (const engine::Torrent &t : snap.list) n[kind(t)]++;
+  char b[8];
+  for (int f = 0; f < FILTERS; f++) {
+    snprintf(b, sizeof b, "%d", n[f]);
+    lv_label_set_text(counts[f], b);
+  }
+}
+
+static void chips(lv_obj_t *s) {
+  lv_obj_t *row = clear(s, 0, CHIPS_Y, W, 36);
+  lv_obj_set_flex_flow(row, LV_FLEX_FLOW_ROW);
+  lv_obj_set_style_pad_column(row, 6, 0);
+  lv_obj_set_style_pad_hor(row, PAD, 0);
+  lv_obj_add_flag(row, LV_OBJ_FLAG_SCROLLABLE);
+  lv_obj_set_scroll_dir(row, LV_DIR_HOR);
+  lv_obj_set_scrollbar_mode(row, LV_SCROLLBAR_MODE_OFF);
+  lv_obj_t *on = nullptr;
+  for (int f = 0; f < FILTERS; f++) {
+    const bool sel = f == filter;
+    const uint32_t fg = sel ? theme::accents[0] : theme::text;
+    lv_obj_t *b = box(row, 0, 0, LV_SIZE_CONTENT, 36, 18, theme::surface2);
+    if (sel) lv_obj_set_style_bg_color(b, tint(theme::accents[0]), 0);
+    lv_obj_set_style_pad_hor(b, 14, 0);
+    lv_obj_set_flex_flow(b, LV_FLEX_FLOW_ROW);
+    lv_obj_set_flex_align(b, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER);
+    lv_obj_set_style_pad_column(b, 6, 0);
+    text(b, FILTER_NAMES[f], &inter_14_600, fg, 0, 0);
+    counts[f] = text(b, "", &inter_13_500, sel ? fg : theme::muted, 0, 0);
+    on_click(b, set_filter, f);
+    if (sel) on = b;
+  }
+  count_text();
+  lv_obj_update_layout(row);
+  if (on) lv_obj_scroll_to_view(on, LV_ANIM_OFF);
+}
 
 static void meta_text(const engine::Torrent &t, char *b, size_t n) {
   using engine::State;
@@ -114,9 +178,13 @@ static void figures() {
 }
 
 static bool update() {
-  if (snap.list.size() != cards.size() || (snap.list.empty() && !snap.sd)) return false;
+  if (snap.list.empty() != !counts[0] || (snap.list.empty() && !snap.sd)) return false;
+  std::vector<const engine::Torrent *> v;
+  for (const engine::Torrent &t : snap.list)
+    if (shown(t)) v.push_back(&t);
+  if (v.size() != cards.size()) return false;
   for (size_t i = 0; i < cards.size(); i++) {
-    const engine::Torrent &t = snap.list[i];
+    const engine::Torrent &t = *v[i];
     Card &k = cards[i];
     if (t.gid != k.gid || t.state != k.state || t.choosing != k.choosing) return false;
     char b[96];
@@ -125,6 +193,7 @@ static bool update() {
     lv_label_set_text(k.meta, b);
     bar_set(k.bar, t.state == engine::State::Metadata ? 80 : permille(t.done, t.total), bar_color(t));
   }
+  if (counts[0]) count_text();
   figures();
   return true;
 }
@@ -137,7 +206,7 @@ static void empty(lv_obj_t *s) {
   lv_obj_set_style_border_color(ring, c(theme::selected), 0);
   lv_obj_t *i = icon(ring, sd ? &ticon_down_28 : &ticon_sd_28, theme::muted, 0, 0);
   lv_obj_center(i);
-  line(s, sd ? "Nothing downloading" : "No SD card", &inter_17_600, theme::text, PAD, 240, CW, LV_TEXT_ALIGN_CENTER);
+  line(s, sd ? "No torrents yet" : "No SD card", &inter_17_600, theme::text, PAD, 240, CW, LV_TEXT_ALIGN_CENTER);
   lv_obj_t *d = text(s,
                      sd ? "Add a magnet link from your phone, or a .torrent file from the SD card."
                         : "Downloads go to the SD card. Put one in and restart the board.",
@@ -150,7 +219,8 @@ static void empty(lv_obj_t *s) {
 
 void list(lv_obj_t *s) {
   cards.clear();
-  text(s, "Downloads", &inter_22_600, theme::text, PAD, 24);
+  for (lv_obj_t *&o : counts) o = nullptr;
+  text(s, "Torrents", &inter_22_600, theme::text, PAD, 24);
   round_button(s, W - PAD - 44, 16, &ticon_sliders_20, theme::text, go_settings);
   const bool can_add = snap.sd && !snap.list.empty();
   if (can_add) round_button(s, W - PAD - 98, 16, &ticon_plus_22, theme::accents[0], go_add);
@@ -179,14 +249,16 @@ void list(lv_obj_t *s) {
   l_up = text(s, "", &inter_13_500, 0x5FD38D, PAD + 124, 71);
   l_free = line(s, "", &inter_13_500, theme::muted, W - PAD - 120, 71, 120, LV_TEXT_ALIGN_RIGHT);
 
+  chips(s);
   lv_obj_t *l = clear(s, PAD, LIST_Y, CW, H - LIST_Y);
   lv_obj_add_flag(l, LV_OBJ_FLAG_SCROLLABLE);
   lv_obj_set_scroll_dir(l, LV_DIR_VER);
   lv_obj_set_scrollbar_mode(l, LV_SCROLLBAR_MODE_OFF);
   lv_obj_set_style_pad_bottom(l, 28, 0);
   scroller(l);
-  for (size_t i = 0; i < snap.list.size(); i++) {
-    const engine::Torrent &t = snap.list[i];
+  for (const engine::Torrent &t : snap.list) {
+    if (!shown(t)) continue;
+    const int i = cards.size();
     const uint32_t col = state_color(t);
     lv_obj_t *card = box(l, 0, i * (CARD_H + GAP), CW, CARD_H, 18, theme::surface);
     on_click(card, open_card, i);
@@ -205,6 +277,14 @@ void list(lv_obj_t *s) {
     on_click(k.mini, mini, i);
     bar_set(k.bar, t.state == engine::State::Metadata ? 80 : permille(t.done, t.total), bar_color(t));
     cards.push_back(k);
+  }
+  if (cards.empty()) {
+    char b[48] = "No torrents waiting to start";
+    if (filter != NotStarted) {
+      snprintf(b, sizeof b, "No %s torrents", FILTER_NAMES[filter]);
+      for (char *q = b + 3; *q; q++) *q = tolower(*q);
+    }
+    line(l, b, &inter_15_500, theme::muted, 0, 60, CW, LV_TEXT_ALIGN_CENTER);
   }
   fade_bottom(s, PAD, H - 28, CW, 28);
   figures();

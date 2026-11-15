@@ -19,7 +19,7 @@
 namespace tui {
 
 enum class Screen : uint8_t {
-  List, Detail, Files, Add, Meta, Settings, Limits, Seeding, Running, Display, Standby, Web
+  List, Detail, Files, Add, Meta, Settings, Limits, Seeding, Running, Display, Standby, Web, Wifi
 };
 
 // ---- Called from main ----
@@ -58,6 +58,8 @@ void seeding(lv_obj_t *s);
 void running(lv_obj_t *s);
 void display_screen(lv_obj_t *s);
 void web_screen(lv_obj_t *s);
+void wifi_screen(lv_obj_t *s);  // the setup hotspot and its QR code
+void go_wifi(int = 0);           // opens the hotspot and that screen
 void standby(lv_obj_t *s);
 void files_reset();        // forget the picker's state (a new torrent)
 
@@ -86,6 +88,7 @@ lv_obj_t *button(lv_obj_t *p, int x, int y, int w, int h, const char *label, con
 // A row of choice pills (AC "Screen sleep"): n of them, `on` picked.
 void pills(lv_obj_t *p, int x, int y, int w, const char *const *labels, int n, int on, Click fn);
 lv_obj_t *toggle(lv_obj_t *p, int x, int y, bool on);
+lv_obj_t *qr_box(lv_obj_t *p, int x, int y, const char *data);  // 172 x 172, white, a QR code in it
 lv_obj_t *fade_bottom(lv_obj_t *p, int x, int y, int w, int h);  // the list's soft lower edge
 
 // Colours and words for a state.
