@@ -11,9 +11,13 @@
 #include <string.h>
 #include <sys/stat.h>
 
+#include <dirent.h>
+
 #include <map>
+#include <mutex>
 #include <set>
 #include <string>
+#include <vector>
 
 namespace ramfs {
 
@@ -34,7 +38,10 @@ static std::map<std::string, File *> files;
 static std::set<std::string> dirs = {"/"};
 static Fd fds[RAM_FDS];
 static size_t cap = 0, used = 0;
-static portMUX_TYPE lock_ = portMUX_INITIALIZER_UNLOCKED;  // aria2 is one task; this is for stats()
+static portMUX_TYPE lock_ = portMUX_INITIALIZER_UNLOCKED;  // for stats()
+// aria2 is one task, but the web server reads (and lists) files from others.
+static std::recursive_mutex mu;
+#define LOCKED std::lock_guard<std::recursive_mutex> locked_(mu)
 
 static std::string norm(const char *p) {
   std::string s = p && *p ? p : "/";
@@ -67,6 +74,7 @@ static void truncate_to(File *f, off_t len) {
 }
 
 static int r_open(const char *path, int flags, int) {
+  LOCKED;
   std::string p = norm(path);
   if (dirs.count(p)) return errno = EISDIR, -1;
   auto it = files.find(p);
@@ -95,6 +103,7 @@ static Fd *get(int fd) {
 }
 
 static int r_close(int fd) {
+  LOCKED;
   Fd *d = get(fd);
   if (!d) return -1;
   d->f = nullptr;
@@ -145,6 +154,7 @@ static ssize_t do_write(File *f, const void *src, size_t n, off_t off) {
 }
 
 static ssize_t r_read(int fd, void *dst, size_t n) {
+  LOCKED;
   Fd *d = get(fd);
   if (!d) return -1;
   ssize_t r = do_read(d->f, dst, n, d->pos);
@@ -153,6 +163,7 @@ static ssize_t r_read(int fd, void *dst, size_t n) {
 }
 
 static ssize_t r_write(int fd, const void *src, size_t n) {
+  LOCKED;
   Fd *d = get(fd);
   if (!d) return -1;
   if (d->flags & O_APPEND) d->pos = d->f->size;
@@ -162,16 +173,19 @@ static ssize_t r_write(int fd, const void *src, size_t n) {
 }
 
 static ssize_t r_pread(int fd, void *dst, size_t n, off_t off) {
+  LOCKED;
   Fd *d = get(fd);
   return d ? do_read(d->f, dst, n, off) : -1;
 }
 
 static ssize_t r_pwrite(int fd, const void *src, size_t n, off_t off) {
+  LOCKED;
   Fd *d = get(fd);
   return d ? do_write(d->f, src, n, off) : -1;
 }
 
 static off_t r_lseek(int fd, off_t off, int whence) {
+  LOCKED;
   Fd *d = get(fd);
   if (!d) return -1;
   off_t base = whence == SEEK_SET ? 0 : whence == SEEK_CUR ? d->pos : d->f->size;
@@ -187,6 +201,7 @@ static void fill_stat(File *f, struct stat *st) {
 }
 
 static int r_fstat(int fd, struct stat *st) {
+  LOCKED;
   Fd *d = get(fd);
   if (!d) return -1;
   fill_stat(d->f, st);
@@ -194,6 +209,7 @@ static int r_fstat(int fd, struct stat *st) {
 }
 
 static int r_stat(const char *path, struct stat *st) {
+  LOCKED;
   std::string p = norm(path);
   if (dirs.count(p)) {
     memset(st, 0, sizeof(*st));
@@ -213,6 +229,7 @@ static bool busy(File *f) {
 }
 
 static int r_unlink(const char *path) {
+  LOCKED;
   auto it = files.find(norm(path));
   if (it == files.end()) return errno = ENOENT, -1;
   File *f = it->second;
@@ -222,6 +239,7 @@ static int r_unlink(const char *path) {
 }
 
 static int r_rename(const char *from, const char *to) {
+  LOCKED;
   auto it = files.find(norm(from));
   if (it == files.end()) return errno = ENOENT, -1;
   File *f = it->second;
@@ -236,15 +254,18 @@ static int r_rename(const char *from, const char *to) {
 }
 
 static int r_mkdir(const char *path, mode_t) {
+  LOCKED;
   std::string p = norm(path);
   if (dirs.count(p) || files.count(p)) return errno = EEXIST, -1;
   dirs.insert(p);
   return 0;
 }
 
-static int r_rmdir(const char *path) { return dirs.erase(norm(path)) ? 0 : (errno = ENOENT, -1); }
+static int r_rmdir(const char *path) {
+  LOCKED; return dirs.erase(norm(path)) ? 0 : (errno = ENOENT, -1); }
 
 static int r_ftruncate(int fd, off_t len) {
+  LOCKED;
   Fd *d = get(fd);
   if (!d) return -1;
   if (len < d->f->size) truncate_to(d->f, len);
@@ -253,6 +274,7 @@ static int r_ftruncate(int fd, off_t len) {
 }
 
 static int r_truncate(const char *path, off_t len) {
+  LOCKED;
   auto it = files.find(norm(path));
   if (it == files.end()) return errno = ENOENT, -1;
   if (len < it->second->size) truncate_to(it->second, len);
@@ -260,12 +282,56 @@ static int r_truncate(const char *path, off_t len) {
   return 0;
 }
 
-static int r_fsync(int) { return 0; }
+static int r_fsync(int) {
+  LOCKED; return 0; }
 static int r_access(const char *path, int) {
+  LOCKED;
   std::string p = norm(path);
   return dirs.count(p) || files.count(p) ? 0 : (errno = ENOENT, -1);
 }
-static int r_utime(const char *path, const struct utimbuf *) { return r_access(path, 0); }
+static int r_utime(const char *path, const struct utimbuf *) {
+  LOCKED; return r_access(path, 0); }
+
+// ---- Listing a folder (the web page's file browser) ----
+
+struct RDir {
+  DIR base;  // first: the VFS fills in its index
+  std::vector<std::pair<std::string, bool>> names;  // name, is a folder
+  size_t at = 0;
+  struct dirent ent;
+};
+
+static std::string parent_of(const std::string &p) {
+  const size_t s = p.rfind('/');
+  return s == 0 || s == std::string::npos ? "/" : p.substr(0, s);
+}
+
+static DIR *r_opendir(const char *path) {
+  LOCKED;
+  const std::string p = norm(path);
+  if (!dirs.count(p)) return errno = ENOENT, nullptr;
+  RDir *d = new RDir();
+  for (const auto &x : dirs)
+    if (x != "/" && x != p && parent_of(x) == p) d->names.push_back({x.substr(x.rfind('/') + 1), true});
+  for (const auto &x : files)
+    if (parent_of(x.first) == p) d->names.push_back({x.first.substr(x.first.rfind('/') + 1), false});
+  return &d->base;
+}
+
+static struct dirent *r_readdir(DIR *pd) {
+  RDir *d = (RDir *)pd;
+  if (d->at >= d->names.size()) return nullptr;
+  const auto &n = d->names[d->at++];
+  memset(&d->ent, 0, sizeof d->ent);
+  d->ent.d_type = n.second ? DT_DIR : DT_REG;
+  strlcpy(d->ent.d_name, n.first.c_str(), sizeof d->ent.d_name);
+  return &d->ent;
+}
+
+static int r_closedir(DIR *pd) {
+  delete (RDir *)pd;
+  return 0;
+}
 
 bool begin(const char *mount, size_t max_bytes) {
   cap = max_bytes;
@@ -289,6 +355,9 @@ bool begin(const char *mount, size_t max_bytes) {
   vfs.fsync = r_fsync;
   vfs.access = r_access;
   vfs.utime = r_utime;
+  vfs.opendir = r_opendir;
+  vfs.readdir = r_readdir;
+  vfs.closedir = r_closedir;
   return esp_vfs_register(mount, &vfs, nullptr) == ESP_OK;
 }
 

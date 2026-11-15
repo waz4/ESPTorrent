@@ -582,6 +582,7 @@ static void publish() {
     sd_free = sd_total - (ram ? ramfs::bytes_used() : SD_MMC.usedBytes());
   }
   s.sd = sd;
+  s.ram = ram;
   s.sd_total = sd_total;
   s.sd_free = sd_free;
   aria2::GlobalStat gs = aria2::getGlobalStat(session);

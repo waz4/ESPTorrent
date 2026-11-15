@@ -3,11 +3,18 @@
 #include <Arduino.h>
 #include <ESPmDNS.h>
 #include <WiFi.h>
+#include <dirent.h>
+#include <esp_heap_caps.h>
 #include <esp_http_server.h>
 #include <esp_sntp.h>
 
+#include <sys/stat.h>
+
+#include <algorithm>
+#include <atomic>
 #include <mutex>
 #include <string>
+#include <vector>
 
 #include "auth.h"
 #include "engine.h"
@@ -154,9 +161,10 @@ static esp_err_t api_state(httpd_req_t *r) {
   std::string o;
   o.reserve(256 + s.list.size() * 320);
   char b[200];
-  snprintf(b, sizeof b, "{\"down\":%d,\"up\":%d,\"sd\":%s,\"sd_total\":%llu,\"sd_free\":%llu,\"seq\":%lu,\"list\":[",
-           s.down, s.up, s.sd ? "true" : "false", (unsigned long long)s.sd_total, (unsigned long long)s.sd_free,
-           (unsigned long)s.seq);
+  snprintf(b, sizeof b,
+           "{\"down\":%d,\"up\":%d,\"sd\":%s,\"ram\":%s,\"sd_total\":%llu,\"sd_free\":%llu,\"seq\":%lu,\"list\":[",
+           s.down, s.up, s.sd ? "true" : "false", s.ram ? "true" : "false", (unsigned long long)s.sd_total,
+           (unsigned long long)s.sd_free, (unsigned long)s.seq);
   o += b;
   for (size_t i = 0; i < s.list.size(); i++) {
     const auto &t = s.list[i];
@@ -196,6 +204,212 @@ static esp_err_t api_files(httpd_req_t *r, const std::string &query) {
   }
   o += "]}";
   return send_json(r, o);
+}
+
+// ---- The card's files: listing and downloading -----------------------------------
+
+// A path inside the card, as the page sends it ("downloads/Film/a.mkv", "" for the
+// top): no "..", no hidden parts, no backslashes. Gives "/sd/..." or "" if refused.
+static std::string card_path(const std::string &rel) {
+  std::string out = "/sd";
+  size_t p = 0;
+  while (p < rel.size()) {
+    size_t q = rel.find('/', p);
+    if (q == std::string::npos) q = rel.size();
+    const std::string part = rel.substr(p, q - p);
+    if (part.empty() || part[0] == '.' || part.find('\\') != std::string::npos) return "";
+    out += '/';
+    out += part;
+    p = q + 1;
+  }
+  return out;
+}
+
+static bool ends_with(const std::string &s, const char *end) {
+  const size_t n = strlen(end);
+  return s.size() >= n && s.compare(s.size() - n, n, end) == 0;
+}
+
+static esp_err_t api_browse(httpd_req_t *r, const std::string &query) {
+  if (!engine::sd_ok()) return fail(r, "503 Service Unavailable", "The board has no SD card.");
+  std::string rel;
+  field(query, "path", rel);
+  const std::string dir = card_path(rel);
+  if (dir.empty()) return fail(r, "400 Bad Request", "Not a folder on the card.");
+  DIR *d = opendir(dir.c_str());
+  if (!d) return fail(r, "404 Not Found", "That folder is not on the card.");
+  struct Item {
+    std::string name;
+    bool folder;
+    long long size;
+  };
+  std::vector<Item> items;
+  std::vector<std::string> control;  // aria2's "<name>.aria2": that name is still downloading
+  while (dirent *e = readdir(d)) {
+    const std::string n = e->d_name;
+    if (n.empty() || n[0] == '.') continue;
+    if (ends_with(n, ".aria2")) {
+      control.push_back(n.substr(0, n.size() - 6));
+      continue;
+    }
+    items.push_back({n, e->d_type == DT_DIR, 0});
+  }
+  closedir(d);
+  for (auto &it : items) {
+    struct stat st;
+    if (stat((dir + "/" + it.name).c_str(), &st) == 0) {
+      it.folder = S_ISDIR(st.st_mode);
+      if (!it.folder) it.size = (long long)(unsigned long)st.st_size;  // off_t is 32-bit: files are under 2 GB
+    }
+  }
+  std::sort(items.begin(), items.end(), [](const Item &a, const Item &b) {
+    if (a.folder != b.folder) return a.folder;
+    return strcasecmp(a.name.c_str(), b.name.c_str()) < 0;
+  });
+  std::string o = "{\"items\":[";
+  char b[64];
+  for (size_t i = 0; i < items.size(); i++) {
+    const Item &it = items[i];
+    if (i) o += ',';
+    o += "{\"name\":";
+    json_str(o, it.name);
+    const bool partial = std::find(control.begin(), control.end(), it.name) != control.end();
+    snprintf(b, sizeof b, ",\"dir\":%s,\"size\":%lld,\"partial\":%s}", it.folder ? "true" : "false", it.size,
+             partial ? "true" : "false");
+    o += b;
+  }
+  o += "]}";
+  return send_json(r, o);
+}
+
+// A download runs in a task of its own, so a long one does not hold up the page:
+// the server task hands the request over (async) and goes back to serving.
+static std::atomic<int> sending{0};
+static constexpr int MAX_SENDING = 2;
+static constexpr size_t SEND_CHUNK = 16 * 1024;
+
+struct Send {
+  httpd_req_t *req;
+  std::string path, name;
+  long long from, to, size;  // bytes from..to of size (inclusive)
+  bool partial;              // answering a Range request
+};
+
+static bool send_all(httpd_req_t *r, const char *p, size_t n) {
+  while (n) {
+    const int k = httpd_send(r, p, n);
+    if (k == HTTPD_SOCK_ERR_TIMEOUT) continue;
+    if (k <= 0) return false;
+    p += k, n -= k;
+  }
+  return true;
+}
+
+// For Content-Disposition: aria2 writes " * : < > ? \ |" as %XX on the card; the
+// phone gets the real name back (RFC 5987), with a plain-ASCII fallback.
+static void disposition(std::string &o, const std::string &raw) {
+  std::string name;
+  for (size_t i = 0; i < raw.size(); i++) {
+    if (raw[i] == '%' && i + 2 < raw.size() && isxdigit((unsigned char)raw[i + 1]) && isxdigit((unsigned char)raw[i + 2])) {
+      name += (char)strtol(raw.substr(i + 1, 2).c_str(), nullptr, 16);
+      i += 2;
+    } else {
+      name += raw[i];
+    }
+  }
+  std::string ascii, enc;
+  for (unsigned char c : name) {
+    ascii += (c >= 0x20 && c < 0x7f && c != '"' && c != '\\' && c != '%') ? (char)c : '_';
+    if (isalnum(c) || strchr("-._~", c)) enc += (char)c;
+    else {
+      char h[4];
+      snprintf(h, sizeof h, "%%%02X", c);
+      enc += h;
+    }
+  }
+  o += "Content-Disposition: attachment; filename=\"" + ascii + "\"; filename*=UTF-8''" + enc + "\r\n";
+}
+
+static void send_task(void *arg) {
+  Send *s = (Send *)arg;
+  FILE *f = fopen(s->path.c_str(), "rb");
+  char *buf = (char *)heap_caps_malloc(SEND_CHUNK, MALLOC_CAP_SPIRAM);
+  bool ok = f && buf && (s->from == 0 || fseek(f, (long)s->from, SEEK_SET) == 0);
+  std::string h;
+  char line[160];
+  if (ok) {
+    h = s->partial ? "HTTP/1.1 206 Partial Content\r\n" : "HTTP/1.1 200 OK\r\n";
+    snprintf(line, sizeof line, "Content-Length: %lld\r\n", s->to - s->from + 1);
+    h += line;
+    if (s->partial) {
+      snprintf(line, sizeof line, "Content-Range: bytes %lld-%lld/%lld\r\n", s->from, s->to, s->size);
+      h += line;
+    }
+    h += "Content-Type: application/octet-stream\r\nAccept-Ranges: bytes\r\nCache-Control: no-store\r\n"
+         "X-Content-Type-Options: nosniff\r\n";
+    disposition(h, s->name);
+    h += "\r\n";
+  } else {
+    h = "HTTP/1.1 500 Internal Server Error\r\nContent-Length: 0\r\n\r\n";
+  }
+  bool sent = send_all(s->req, h.data(), h.size());
+  long long left = s->to - s->from + 1;
+  while (ok && sent && left > 0) {
+    const size_t want = left < (long long)SEND_CHUNK ? (size_t)left : SEND_CHUNK;
+    const size_t got = fread(buf, 1, want, f);
+    if (!got) break;
+    sent = send_all(s->req, buf, got);
+    left -= got;
+  }
+  if (f) fclose(f);
+  heap_caps_free(buf);
+  // Cut short (the phone stopped it, or a read failed): close the connection, as
+  // the length already sent no longer holds.
+  if (!ok || !sent || left > 0) httpd_sess_trigger_close(server, httpd_req_to_sockfd(s->req));
+  httpd_req_async_handler_complete(s->req);
+  Serial.printf("[web] sent %s%s\n", s->name.c_str(), left > 0 ? " (cut short)" : "");
+  delete s;
+  sending--;
+  vTaskDelete(nullptr);
+}
+
+static esp_err_t api_download(httpd_req_t *r, const std::string &query) {
+  if (!engine::sd_ok()) return fail(r, "503 Service Unavailable", "The board has no SD card.");
+  std::string rel;
+  field(query, "path", rel);
+  const std::string path = card_path(rel);
+  struct stat st;
+  if (path.empty() || stat(path.c_str(), &st) != 0 || !S_ISREG(st.st_mode))
+    return fail(r, "404 Not Found", "That file is not on the card.");
+  const long long size = (long long)(unsigned long)st.st_size;
+  long long from = 0, to = size - 1;
+  bool partial = false;
+  char range[48];
+  if (size > 0 && httpd_req_get_hdr_value_str(r, "Range", range, sizeof range) == ESP_OK) {
+    long long a = -1, b = -1;
+    if (sscanf(range, "bytes=%lld-%lld", &a, &b) >= 1 && a >= 0 && a < size) {
+      from = a;
+      if (b >= a && b < size) to = b;
+      partial = true;
+    }
+  }
+  if (++sending > MAX_SENDING) {
+    sending--;
+    return fail(r, "503 Service Unavailable", "Two files are downloading already. Try again when one is done.");
+  }
+  httpd_req_t *copy = nullptr;
+  if (httpd_req_async_handler_begin(r, &copy) != ESP_OK) {
+    sending--;
+    return fail(r, "500 Internal Server Error", "Could not start the download.");
+  }
+  Send *s = new Send{copy, path, path.substr(path.rfind('/') + 1), from, to, size, partial};
+  if (xTaskCreate(send_task, "web_send", 4096, s, 4, nullptr) != pdPASS) {
+    httpd_req_async_handler_complete(copy);
+    delete s;
+    sending--;
+    return fail(r, "500 Internal Server Error", "Could not start the download.");
+  }
+  return ESP_OK;
 }
 
 static esp_err_t api_act(httpd_req_t *r, const std::string &form) {
@@ -353,6 +567,8 @@ static esp_err_t on_api(httpd_req_t *r) {
 
   if (path == "/api/state" && !post) return api_state(r);
   if (path == "/api/files" && !post) return api_files(r, query);
+  if (path == "/api/browse" && !post) return api_browse(r, query);
+  if (path == "/api/dl" && !post) return api_download(r, query);
   if (!post) return fail(r, "404 Not Found", "No such thing.");
   if (path == "/api/act") return api_act(r, form);
   if (path == "/api/select") return api_select(r, form);

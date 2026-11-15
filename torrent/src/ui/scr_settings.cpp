@@ -9,7 +9,7 @@
 namespace tui {
 
 using settings::v;
-static constexpr uint32_t BLUE = 0x46B4FF, GREEN = 0x5FD38D, PURPLE = 0xA88BFF, GREY = 0xC5CBD6;
+static constexpr uint32_t BLUE = 0x46B4FF, GREEN = 0x5FD38D, PURPLE = 0xA88BFF, GREY = 0xC5CBD6, ORANGE = 0xFF8F45;
 
 static const char *const DOWN_LABELS[] = {"1 MB/s", "3 MB/s", "5 MB/s", "None"};
 static const char *const UP_LABELS[] = {"100 KB", "500 KB", "1 MB", "None"};
@@ -41,17 +41,24 @@ static bool settings_update() {
   fmt_bytes(a, sizeof a, (double)(snap.sd_total - snap.sd_free));
   fmt_bytes(b, sizeof b, (double)snap.sd_total);
   snprintf(x, sizeof x, "%s of %s", a, b);
-  lv_label_set_text(s_used, snap.sd ? x : "No card");
+  lv_label_set_text(s_used, snap.sd ? x : "");
   return true;
 }
 
-void settings_screen(lv_obj_t *s) {
-  header(s, "Settings", to_list);
-
-  // The card.
+// The card's space; or, with no card, says so (the test build: what it uses instead).
+static void sd_box(lv_obj_t *s) {
+  const bool card_in = snap.sd && !snap.ram;
   lv_obj_t *card = box(s, PAD, 70, CW, 80, 18, theme::surface);
-  text(card, "SD card", &inter_15_500, theme::text, 16, 12);
+  text(card, card_in ? "SD card" : "No SD card", &inter_15_500, card_in ? theme::text : ORANGE, 16, 12);
   s_used = line(card, "", &inter_14_500, theme::muted, CW - 16 - 180, 13, 180, LV_TEXT_ALIGN_RIGHT);
+  if (!card_in) {
+    lv_obj_t *d = text(card,
+                       snap.ram ? "Test storage in memory, erased on restart. Put a card in and restart."
+                                : "Downloads need one. Put a card in and restart the board.",
+                       &inter_13_500, theme::muted, 16, 38);
+    lv_obj_set_width(d, CW - 32);
+    return;
+  }
   const double total = snap.sd_total ? (double)snap.sd_total : 1;
   const double used = (double)(snap.sd_total - snap.sd_free);
   double dl = (double)snap.downloads;
@@ -71,7 +78,11 @@ void settings_screen(lv_obj_t *s) {
   fmt_bytes(a, sizeof a, used - dl);
   snprintf(b, sizeof b, "Other %s", a);
   text(card, b, &inter_13_500, theme::muted, 184, 54);
+}
 
+void settings_screen(lv_obj_t *s) {
+  header(s, "Settings", to_list);
+  sd_box(s);
   char x[48];
   // Short enough for the row: only the limits that are set.
   if (v.down == 3 && v.up == 3) strlcpy(x, "None", sizeof x);

@@ -107,6 +107,7 @@ lv_obj_t *round_button(lv_obj_t *p, int x, int y, const lv_image_dsc_t *img, uin
   lv_obj_t *b = box(p, x, y, 44, 44, 22, theme::surface2);
   lv_obj_t *i = icon(b, img, color, 0, 0);
   lv_obj_center(i);
+  lv_obj_set_ext_click_area(b, 14);  // the corner ones: a miss toward the edge still counts
   if (fn) on_click(b, fn, arg);
   return b;
 }

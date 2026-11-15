@@ -46,7 +46,8 @@ struct Torrent {
 struct Snapshot {
   std::vector<Torrent> list;  // newest first
   int down = 0, up = 0;
-  bool sd = false;            // a card is mounted
+  bool sd = false;            // a card is mounted (or the test build's RAM disk)
+  bool ram = false;           // no card: the RAM_DISK test build's storage in memory
   uint64_t sd_total = 0, sd_free = 0, downloads = 0;  // bytes
   uint32_t seq = 0;           // goes up with every publish
 };

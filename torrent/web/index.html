@@ -22,6 +22,7 @@ body{margin:0;background:var(--bg);color:var(--text);font:15px/1.4 Inter,system-
 button,input,textarea{font:inherit;color:inherit}
 a{color:inherit;text-decoration:none}
 button{cursor:pointer;border:0;background:none;padding:0}
+a,button,label,input{-webkit-tap-highlight-color:transparent;touch-action:manipulation}
 button:disabled{cursor:default}
 :focus-visible{outline:2px solid var(--blue);outline-offset:2px}
 svg.i{width:20px;height:20px;flex:none;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
@@ -31,11 +32,16 @@ svg.i.l{width:28px;height:28px}
 .hidden{display:none!important}
 
 /* Header */
-.top{display:flex;align-items:center;gap:10px;min-height:56px;margin-bottom:8px}
+.top{display:flex;align-items:center;gap:10px;min-height:60px;margin-bottom:8px}
 .top h1{font-size:24px;font-weight:600;margin:0;flex:1;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;letter-spacing:-.01em}
-.round{width:44px;height:44px;border-radius:22px;background:var(--surface2);display:grid;place-items:center;flex:none;color:var(--text)}
+.round{width:52px;height:52px;border-radius:26px;background:var(--surface2);display:grid;place-items:center;flex:none;color:var(--text)}
 .round.blue{color:var(--blue)}
 .round:hover{background:var(--selected)}
+.round svg.i{width:24px;height:24px}
+/* Pressed: a little smaller, so a tap is felt even without haptics. */
+.round,.btn,.pill,.mini,.t,.row,.togrow{transition:transform .08s,background .15s}
+.round:active,.btn:active:not(:disabled),.pill:active,.mini:active{transform:scale(.94)}
+.t:active,.row.link:active,.togrow:active{transform:scale(.985)}
 .speeds{display:flex;gap:16px;align-items:center;font-size:13px;font-weight:500;color:var(--muted);margin:0 2px 12px}
 .speeds span{display:inline-flex;align-items:center;gap:4px}
 .speeds .d{color:var(--blue)}.speeds .u{color:var(--green)}
@@ -51,7 +57,7 @@ svg.i.l{width:28px;height:28px}
 .sub{font-size:13px;font-weight:500;color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .bar{height:6px;border-radius:3px;background:var(--track);overflow:hidden;margin:8px 0 6px}
 .bar>i{display:block;height:100%;border-radius:3px;background:var(--blue);transition:width .6s ease}
-.mini{width:40px;height:40px;border-radius:20px;display:grid;place-items:center;flex:none;background:var(--surface2);color:var(--muted)}
+.mini{width:48px;height:48px;border-radius:24px;display:grid;place-items:center;flex:none;background:var(--surface2);color:var(--muted)}
 .mini:hover{background:var(--selected)}
 
 .empty{text-align:center;padding:72px 24px;color:var(--muted)}
@@ -71,7 +77,7 @@ svg.i.l{width:28px;height:28px}
 .btn.wide{width:100%}
 
 /* Detail */
-.chip{display:inline-flex;align-items:center;gap:6px;height:32px;padding:0 12px;border-radius:16px;font-size:14px;font-weight:600}
+.chip{display:inline-flex;align-items:center;gap:6px;height:36px;padding:0 12px;border-radius:16px;font-size:14px;font-weight:600}
 .dname{font-size:19px;font-weight:600;margin:10px 2px 14px;overflow-wrap:anywhere}
 .fig{display:flex;align-items:flex-end;justify-content:space-between;gap:12px;margin:0 2px}
 .big{font-size:52px;font-weight:300;line-height:1;letter-spacing:-.02em}
@@ -89,13 +95,13 @@ h3{font-size:13px;font-weight:600;color:var(--muted);letter-spacing:.08em;text-t
 
 /* File tree */
 .tree{overflow:hidden}
-.row{display:flex;align-items:center;gap:10px;min-height:52px;padding:6px 12px;border-top:1px solid var(--line)}
+.row{display:flex;align-items:center;gap:10px;min-height:58px;padding:6px 12px;border-top:1px solid var(--line)}
 .row:first-child{border-top:0}
 .row .nm{flex:1;min-width:0}
 .row .nm .name{font-size:15px}
 .row .sz{font-size:13px;color:var(--muted);font-weight:500;white-space:nowrap}
 .row.off .name{color:var(--muted)}
-.row .tw{width:28px;height:28px;display:grid;place-items:center;color:var(--muted);flex:none;border-radius:8px;transition:transform .15s}
+.row .tw{width:40px;height:40px;display:grid;place-items:center;color:var(--muted);flex:none;border-radius:8px;transition:transform .15s}
 .row .tw.open{transform:rotate(90deg)}
 .row .tw:hover{background:var(--surface2)}
 .row .ic{color:var(--muted);flex:none}
@@ -130,11 +136,12 @@ textarea:focus,input:focus{border-color:var(--blue)}
 .set .hd b{flex:1;font-weight:500}
 .set .hd span{color:var(--muted);font-size:14px;font-weight:500}
 .pills{display:grid;grid-template-columns:repeat(4,1fr);gap:6px}
-.pill{height:44px;border-radius:12px;background:var(--surface2);font-weight:600;font-size:14px;border:2px solid transparent}
+.pill{height:48px;border-radius:12px;background:var(--surface2);font-weight:600;font-size:14px;border:2px solid transparent}
 .pill.on{border-color:var(--blue);color:var(--blue);background:rgba(70,180,255,.08)}
 .pill:hover:not(.on){background:var(--selected)}
 .togrow{display:flex;align-items:center;gap:12px;width:100%;text-align:left}
 .togrow>span{min-width:0}
+.togrow .sub{white-space:normal}
 .tog{width:52px;height:32px;border-radius:16px;background:var(--track);position:relative;flex:none;transition:.2s}
 .tog::after{content:"";position:absolute;top:4px;left:4px;width:24px;height:24px;border-radius:12px;background:#fff;transition:.2s}
 .tog.on{background:var(--purple)}
@@ -161,6 +168,12 @@ dialog .stack .btn{width:100%}
 .toast{position:fixed;left:50%;bottom:calc(20px + env(safe-area-inset-bottom));transform:translateX(-50%);background:var(--surface2);padding:12px 18px;border-radius:14px;
   font-weight:500;box-shadow:0 8px 30px rgba(0,0,0,.6);max-width:calc(100vw - 32px);z-index:9}
 .toast.err{color:var(--orange)}
+.hx{position:fixed;left:-200px;top:0;opacity:0;pointer-events:none}
+.crumb{display:flex;align-items:center;gap:6px;color:var(--muted);font-size:13px;font-weight:500;margin:0 2px 12px;overflow:hidden;white-space:nowrap}
+.crumb a{color:var(--blue)}
+.row.link{width:100%;text-align:left;color:inherit}
+.row.link:hover{background:#16191d}
+.warnbar{display:flex;gap:10px;align-items:flex-start;border-radius:14px;padding:12px 14px;margin:0 0 12px;background:rgba(255,143,69,.12);color:var(--orange);font-size:14px;font-weight:500}
 @media (max-width:380px){.big{font-size:44px}.pill{font-size:13px}}
 </style>
 </head>
@@ -190,6 +203,8 @@ const P = {
   out:'<path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"/><path d="m16 17 5-5-5-5"/><path d="M21 12H9"/>',
   moon:'<path d="M12 3a6 6 0 0 0 9 9 9 9 0 1 1-9-9Z"/>',
   lock:'<rect width="18" height="11" x="3" y="11" rx="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/>',
+  dl:'<path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><path d="m7 10 5 5 5-5"/><path d="M12 15V3"/>',
+  box:'<path d="M2 9a3 3 0 0 1 0-6h20a3 3 0 0 1 0 6"/><path d="M4 9v10a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V9"/><path d="M10 13h4"/>',
   sd:'<path d="M6 22a2 2 0 0 1-2-2V6l4-4h10a2 2 0 0 1 2 2v16a2 2 0 0 1-2 2Z"/><path d="M8 10V7M12 10V7M16 10V7"/>',
 };
 const ic = (n, c='') => `<svg class="i ${c}" viewBox="0 0 24 24" aria-hidden="true">${P[n]}</svg>`;
@@ -244,7 +259,33 @@ async function api(path, form, body) {
   if (!r.ok) throw new Error(j.error || `Something went wrong (${r.status}).`);
   return j;
 }
+// ---- Haptics ----
+// Android: the Vibration API. iPhone (Safari 18+): no API, but flipping a hidden
+// switch control during a tap gives the system's own tick.
+let hx = null;
+function haptic(kind = 'tap') {
+  try {
+    if (navigator.vibrate) {
+      navigator.vibrate(kind === 'err' ? [30, 60, 30] : kind === 'ok' ? [12, 50, 12] : 10);
+      return;
+    }
+    if (!hx) {
+      hx = document.createElement('label');
+      hx.className = 'hx'; hx.setAttribute('aria-hidden', 'true');
+      hx.innerHTML = '<input type="checkbox" switch tabindex="-1">';
+      document.body.append(hx);
+    }
+    hx.click();
+    if (kind !== 'tap') setTimeout(() => hx.click(), 110);
+  } catch (e) {}
+}
+document.addEventListener('click', e => {
+  const el = e.target.closest('button,a,.drop');
+  if (el && !el.disabled && !el.closest('.hx')) haptic();
+}, true);
+
 function toast(text, err) {
+  haptic(err ? 'err' : 'ok');
   const t = $('#toast');
   t.textContent = text; t.className = 'toast' + (err ? ' err' : '');
   clearTimeout(toastTimer); toastTimer = setTimeout(() => t.classList.add('hidden'), 3500);
@@ -279,16 +320,18 @@ function login(err) {
   };
 }
 
-// ---- Routes: #/ list, #/t/<gid>, #/add, #/settings ----
-let view = '', vgid = '';
+// ---- Routes: #/ list, #/t/<gid>, #/add, #/settings, #/files/<folder> ----
+let view = '', vgid = '', vpath = null;
 function route() {
   if (keyIn()) return;
   const h = location.hash || '#/';
   if (!signed || h === '#/login') { view = 'login'; login(); return; }
   const m = h.match(/^#\/t\/([0-9a-f]{16})$/);
-  const nv = m ? 'detail' : h === '#/add' ? 'add' : h === '#/settings' ? 'settings' : 'list';
-  if (nv !== view || (m && m[1] !== vgid)) {
-    view = nv; vgid = m ? m[1] : '';
+  const fm = h.match(/^#\/files(?:\/(.*))?$/);
+  const np = fm ? (fm[1] || '').split('/').filter(Boolean).map(decodeURIComponent).join('/') : null;
+  const nv = m ? 'detail' : fm ? 'files' : h === '#/add' ? 'add' : h === '#/settings' ? 'settings' : 'list';
+  if (nv !== view || (m && m[1] !== vgid) || (fm && np !== vpath)) {
+    view = nv; vgid = m ? m[1] : ''; vpath = np;
     if (view === 'detail') resetFiles();
     window.scrollTo(0, 0);
     build();
@@ -301,6 +344,7 @@ function build() {
   else if (view === 'detail') buildDetail();
   else if (view === 'add') buildAdd();
   else if (view === 'settings') buildSettings();
+  else if (view === 'files') buildBrowse();
   update();
 }
 function update() {
@@ -309,6 +353,7 @@ function update() {
   else if (view === 'detail') updDetail();
   else if (view === 'settings') updSettings();
   else if (view === 'add') updAdd();
+  else if (view === 'files') updBrowse();
 }
 
 function header(title, back, right='') {
@@ -320,8 +365,9 @@ function header(title, back, right='') {
 function buildList() {
   $('#app').innerHTML = `<div class="wrap">
     ${header('Downloads', '', `<a class="round blue" href="#/add" aria-label="Add torrent">${ic('plus')}</a>
+      <a class="round" href="#/files" aria-label="Files on the card" title="Files on the card">${ic('folder')}</a>
       <a class="round" href="#/settings" aria-label="Settings">${ic('sliders')}</a>`)}
-    <div class="speeds" id="sp"></div><div class="list" id="ls"></div></div>`;
+    <div id="nb"></div><div class="speeds" id="sp"></div><div class="list" id="ls"></div></div>`;
 }
 function speedsHtml() {
   return `<span class="d">${ic('down','s')}${speed(S.down)}</span><span class="u">${ic('up','s')}${speed(S.up)}</span>
@@ -345,7 +391,10 @@ function miniFor(t) {
   return ({downloading:['pause','Pause','pause'],waiting:['pause','Pause','pause'],metadata:['pause','Pause','pause'],
     paused:['play','Resume','resume'],error:['retry','Retry','retry'],seeding:['check','Stop seeding','stop'],done:['check','Done',null]})[t.state];
 }
+// No card: the test build keeps downloads in memory instead, and says so.
+const ramNote = () => S.ram ? `<div class="warnbar">${ic('sd','s')}<span><b>No SD card.</b> Using ${bytes(S.sd_total)} of test storage in memory, erased when the board restarts.</span></div>` : '';
 function updList() {
+  put($('#nb'), ramNote());
   put($('#sp'), speedsHtml());
   const ls = $('#ls');
   if (!S.sd) {
@@ -642,9 +691,12 @@ function updSettings() {
   const v = S.settings, ss = $('#ss');
   const used = S.sd_total - S.sd_free, dl = Math.min(S.list.reduce((s, t) => s + t.done, 0), used);
   const html = `
-    <div class="card set"><div class="hd">${ic('sd','s')}<b>SD card</b><span>${S.sd ? `${bytes(used)} of ${bytes(S.sd_total)}` : 'No card'}</span></div>
+    ${!S.sd || S.ram ? `<div class="card set"><div class="hd" style="color:var(--orange)">${ic('sd','s')}<b>No SD card</b><span>${S.ram ? `${bytes(used)} of ${bytes(S.sd_total)}` : ''}</span></div>
+      <div class="sub" style="white-space:normal">${S.ram ? 'Using test storage in memory, erased when the board restarts. Put a card in and restart the board.' : 'Downloads need one. Put a card in and restart the board.'}</div></div>` :
+    `<div class="card set"><div class="hd">${ic('sd','s')}<b>SD card</b><span>${bytes(used)} of ${bytes(S.sd_total)}</span></div>
       ${S.sd ? `<div class="store"><i style="width:${dl * 100 / S.sd_total}%;background:var(--blue)"></i><i style="width:${(used - dl) * 100 / S.sd_total}%;background:var(--grey)"></i></div>
-      <div class="sub">Downloads ${bytes(dl)} · Other ${bytes(used - dl)} · ${bytes(S.sd_free)} free</div>` : ''}</div>
+      <div class="sub">Downloads ${bytes(dl)} · Other ${bytes(used - dl)} · ${bytes(S.sd_free)} free</div>` : ''}
+      <a class="btn wide" href="#/files" style="margin-top:12px">${ic('folder')}Browse files</a></div>`}
     <div class="card set"><div class="hd"><span style="color:var(--blue)">${ic('down','s')}</span><b>Download limit</b><span>${v.down === 3 ? 'No limit' : DOWN[v.down]}</span></div>${pills('down', DOWN)}</div>
     <div class="card set"><div class="hd"><span style="color:var(--green)">${ic('up','s')}</span><b>Upload limit</b><span>${v.up === 3 ? 'No limit' : UP[v.up]}</span></div>${pills('up', UP)}</div>
     <div class="card set"><button class="togrow" data-k="night"><span style="color:var(--purple)">${ic('moon','s')}</span>
@@ -661,6 +713,66 @@ function updSettings() {
   });
 }
 
+// ---- Files on the card ----
+let B = null, browseAt = 0, browseBusy = false, browseFor = null;
+// aria2 writes " * : < > ? \ |" as %XX on the card; show the real characters.
+const shown = n => n.replace(/%(22|2A|3A|3C|3E|3F|5C|7C)/gi, (m, h) => String.fromCharCode(parseInt(h, 16)));
+const enc = p => p.split('/').map(encodeURIComponent).join('/');
+const filesHref = p => p ? '#/files/' + enc(p) : '#/files';
+function buildBrowse() {
+  B = null; browseAt = 0;
+  const parts = vpath ? vpath.split('/') : [];
+  const back = parts.length ? filesHref(parts.slice(0, -1).join('/')) : '#/';
+  let crumb = `<a href="#/files">SD card</a>`;
+  parts.forEach((x, i) => {
+    crumb += ` / ${i === parts.length - 1 ? esc(shown(x)) : `<a href="${filesHref(parts.slice(0, i + 1).join('/'))}">${esc(shown(x))}</a>`}`;
+  });
+  $('#app').innerHTML = `<div class="wrap">${header(parts.length ? shown(parts[parts.length - 1]) : 'Files', back)}
+    <div class="crumb">${ic('sd','s')}<span style="overflow:hidden;text-overflow:ellipsis">${crumb}</span></div>
+    <div id="nb"></div><div id="bl"></div></div>`;
+}
+async function loadBrowse() {
+  if (browseBusy) return;
+  browseBusy = true;
+  const p = vpath;
+  try { B = await api('browse?path=' + encodeURIComponent(p)); B.err = ''; }
+  catch (e) { B = {items: [], err: e.message}; }
+  browseAt = Date.now(); browseBusy = false; browseFor = p;
+  if (view === 'files' && vpath === p) updBrowse();
+}
+function updBrowse() {
+  put($('#nb'), ramNote());
+  const el = $('#bl');
+  if (!S.sd) {
+    put(el, `<div class="empty"><div class="ring">${ic('sd','l')}</div><h2>No SD card</h2>
+      <p>Put one in the board and restart it.</p></div>`);
+    return;
+  }
+  if (!B || browseFor !== vpath || Date.now() - browseAt > 5000) loadBrowse();
+  if (!B || browseFor !== vpath) { put(el, `<div class="empty"><p>Loading…</p></div>`); return; }
+  if (B.err) { put(el, `<div class="msg err">${esc(B.err)}</div>`); return; }
+  if (!B.items.length) {
+    put(el, `<div class="empty"><div class="ring">${ic('folder','l')}</div><h2>Nothing here</h2>
+      <p>${vpath ? 'This folder is empty.' : 'Finished downloads show up here.'}</p></div>`);
+    return;
+  }
+  put(el, `<div class="card tree">${B.items.map(it => {
+    const p = vpath ? vpath + '/' + it.name : it.name, nm = esc(shown(it.name));
+    if (it.dir) return `<a class="row link" href="${filesHref(p)}">
+        <span class="ic" style="color:var(--blue)">${ic('folder')}</span>
+        <span class="nm"><div class="name">${nm}</div>${it.partial ? `<div class="sub">Still downloading</div>` : ''}</span>
+        <span class="ic">${ic('right','s')}</span></a>`;
+    if (it.partial) return `<div class="row off"><span class="ic">${ic('file')}</span>
+        <span class="nm"><div class="name">${nm}</div><div class="sub">Still downloading · ${bytes(it.size)}</div></span></div>`;
+    return `<a class="row link" href="/api/dl?path=${encodeURIComponent(p)}" download="${esc(shown(it.name))}" data-n="${nm}">
+        <span class="ic">${ic('file')}</span>
+        <span class="nm"><div class="name">${nm}</div><div class="sub">${bytes(it.size)}</div></span>
+        <span class="mini" style="color:var(--blue)" aria-hidden="true">${ic('dl','s')}</span></a>`;
+  }).join('')}</div>
+  <p class="note">Tap a file to save it to this phone or computer. Two at a time; big files take a while over Wi-Fi.</p>`);
+  el.querySelectorAll('a[data-n]').forEach(a => a.onclick = () => toast(`Saving ${a.dataset.n}…`));
+}
+
 // ---- Polling ----
 let timer = 0, polling = false;
 async function poll() {
@@ -671,6 +783,12 @@ async function poll() {
     try {
       const old = S;
       S = await api('state');
+      // Tell when a download finishes while the page is open.
+      if (old) for (const t of S.list) {
+        const o = old.list.find(x => x.gid === t.gid);
+        if (o && (o.state === 'downloading' || o.state === 'waiting') && (t.state === 'seeding' || t.state === 'done'))
+          toast(`${t.name} finished.`);
+      }
       // A magnet's file list arrives as a new torrent with a new gid: follow it.
       const was = old && vgid && !torrent() && old.list.find(t => t.gid === vgid);
       if (was) {
