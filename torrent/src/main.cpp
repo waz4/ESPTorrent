@@ -57,7 +57,11 @@ static void serial_commands() {
       tap_at = {tap_x, tap_y};
       tap_until = millis() + 120;
     }
-    else if (n == 1 && line[0] == 'h')
+    else if (n == 1 && line[0] == 'k') {
+      char u[96];
+      web::sign_in_url(u, sizeof u);
+      Serial.printf("[web] sign in: %s\n", u);
+    } else if (n == 1 && line[0] == 'h')
       Serial.printf("[heap] internal %u free (min %u), PSRAM %u free\n", heap_caps_get_free_size(MALLOC_CAP_INTERNAL),
                     heap_caps_get_minimum_free_size(MALLOC_CAP_INTERNAL), heap_caps_get_free_size(MALLOC_CAP_SPIRAM));
     n = 0;

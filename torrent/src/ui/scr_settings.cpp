@@ -85,7 +85,7 @@ void settings_screen(lv_obj_t *s) {
   setting_row(s, 272, "Running at once", RUN_LABELS[v.running], Screen::Running);
   snprintf(x, sizeof x, "%d%% \xC2\xB7 %s", v.brightness, SLEEP_WORDS[v.sleep]);
   setting_row(s, 328, "Screen", x, Screen::Display);
-  setting_row(s, 384, "Wi-Fi", web::connected() ? web::ssid() : "Not connected", Screen::Settings, false);
+  setting_row(s, 384, "Web page", web::connected() ? web::ssid() : "Not connected", Screen::Web);
   settings_update();
   on_update(settings_update);
 }

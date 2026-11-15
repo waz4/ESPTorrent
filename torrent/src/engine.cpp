@@ -434,6 +434,7 @@ static void carry_out(Cmd &c) {
       save_list();
       break;
     case Kind::Remove: {
+      Serial.printf("[engine] remove %s%s\n", c.gid.c_str(), e ? "" : " (not on the list)");
       if (!e) break;
       const std::string path = e->path;
       const bool in_aria2 = !e->done;

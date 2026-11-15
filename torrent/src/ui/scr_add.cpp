@@ -84,13 +84,13 @@ static void segment(lv_obj_t *s) {
 
 static void phone(lv_obj_t *s, int top) {
   lv_obj_t *card = box(s, PAD, top, CW, H - 18 - top, 18, theme::surface);
-  char url[48];
-  web::url(url, sizeof url);
+  char url[96];
+  web::sign_in_url(url, sizeof url);  // signs the phone in: it can see the board
   if (!url[0]) {
     lv_obj_t *i = icon(card, &ticon_wifi_28, theme::muted, (CW - 28) / 2, 90);
     (void)i;
     line(card, "Wi-Fi is not connected", &inter_15_600, theme::text, 0, 136, CW, LV_TEXT_ALIGN_CENTER);
-    lv_obj_t *d = text(card, "The phone page needs the board on your network (include/secrets.h).", &inter_13_500,
+    lv_obj_t *d = text(card, "The web page needs the board on your network (include/secrets.h).", &inter_13_500,
                        theme::muted, 24, 162);
     lv_obj_set_width(d, CW - 48);
     lv_obj_set_style_text_align(d, LV_TEXT_ALIGN_CENTER, 0);
@@ -104,7 +104,7 @@ static void phone(lv_obj_t *s, int top) {
   lv_qrcode_set_light_color(qr, c(0xFFFFFF));
   lv_qrcode_update(qr, url, strlen(url));
   lv_obj_center(qr);
-  line(card, "Scan to paste a magnet link", &inter_15_600, theme::text, 0, qy + 172 + 12, CW, LV_TEXT_ALIGN_CENTER);
+  line(card, "Scan to open the web page", &inter_15_600, theme::text, 0, qy + 172 + 12, CW, LV_TEXT_ALIGN_CENTER);
   line(card, "or open esptorrent.local on the same Wi-Fi", &inter_13_500, theme::muted, 0, qy + 172 + 34, CW,
        LV_TEXT_ALIGN_CENTER);
 }

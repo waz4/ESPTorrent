@@ -2,6 +2,7 @@
 // picks or drops everything in it, and shows a dash when only some is picked.
 // From Details it shows each file's progress and ends with Done; while adding a
 // torrent it shows sizes, with X to cancel and Start.
+#include <Arduino.h>
 #include <stdio.h>
 
 #include <vector>
@@ -125,6 +126,7 @@ static void back(int) {
     return;
   }
   if (picking) {
+    Serial.printf("[ui] picker closed: remove %s\n", gid.c_str());
     engine::remove(gid, false);  // nothing downloaded yet
     show(Screen::List);
   } else {
@@ -222,7 +224,17 @@ static void row(lv_obj_t *card, int i, int y, bool progress) {
 static bool built_with;
 static bool files_update() {
   engine::Torrent t;
-  return loaded && (built_with || !torrent(t));
+  const bool have = torrent(t);
+  if (built_with && !have) {  // removed (the web page)
+    Serial.printf("[ui] picker: %s gone\n", gid.c_str());
+    show(Screen::List);
+    return true;
+  }
+  if (picking && built_with && have && !t.choosing) {
+    show(Screen::Detail);  // started from the web page
+    return true;
+  }
+  return loaded && (built_with || !have);
 }
 
 void files(lv_obj_t *s) {

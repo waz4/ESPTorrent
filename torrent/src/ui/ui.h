@@ -19,7 +19,7 @@
 namespace tui {
 
 enum class Screen : uint8_t {
-  List, Detail, Files, Add, Meta, Settings, Limits, Seeding, Running, Display, Standby
+  List, Detail, Files, Add, Meta, Settings, Limits, Seeding, Running, Display, Standby, Web
 };
 
 // ---- Called from main ----
@@ -57,6 +57,7 @@ void limits(lv_obj_t *s);
 void seeding(lv_obj_t *s);
 void running(lv_obj_t *s);
 void display_screen(lv_obj_t *s);
+void web_screen(lv_obj_t *s);
 void standby(lv_obj_t *s);
 void files_reset();        // forget the picker's state (a new torrent)
 

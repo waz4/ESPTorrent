@@ -1,0 +1,712 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="color-scheme" content="dark">
+<meta name="theme-color" content="#000000">
+<title>ESPTorrent</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Crect width='24' height='24' rx='6' fill='%23000'/%3E%3Cpath d='M12 6v12M17 13l-5 5-5-5' stroke='%2346B4FF' stroke-width='2.4' fill='none' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E">
+<style>
+/* The board's colours (src/ui/theme.h) and accents. */
+:root{
+  --bg:#000;--surface:#121417;--surface2:#1C1F24;--track:#22262D;--selected:#2A2F37;
+  --text:#F2F4F7;--muted:#8B93A1;--dim:#5A616C;--line:#1A1D21;
+  --blue:#46B4FF;--orange:#FF8F45;--teal:#4FD1C5;--grey:#C5CBD6;--purple:#A88BFF;--green:#5FD38D;--amber:#FFC14D;
+  --r:18px;
+}
+*{box-sizing:border-box}
+html{background:var(--bg);-webkit-text-size-adjust:100%}
+body{margin:0;background:var(--bg);color:var(--text);font:15px/1.4 Inter,system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;
+  font-variant-numeric:tabular-nums;-webkit-font-smoothing:antialiased;min-height:100vh}
+button,input,textarea{font:inherit;color:inherit}
+a{color:inherit;text-decoration:none}
+button{cursor:pointer;border:0;background:none;padding:0}
+button:disabled{cursor:default}
+:focus-visible{outline:2px solid var(--blue);outline-offset:2px}
+svg.i{width:20px;height:20px;flex:none;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+svg.i.s{width:16px;height:16px}
+svg.i.l{width:28px;height:28px}
+.wrap{max-width:640px;margin:0 auto;padding:16px 16px calc(32px + env(safe-area-inset-bottom))}
+.hidden{display:none!important}
+
+/* Header */
+.top{display:flex;align-items:center;gap:10px;min-height:56px;margin-bottom:8px}
+.top h1{font-size:24px;font-weight:600;margin:0;flex:1;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;letter-spacing:-.01em}
+.round{width:44px;height:44px;border-radius:22px;background:var(--surface2);display:grid;place-items:center;flex:none;color:var(--text)}
+.round.blue{color:var(--blue)}
+.round:hover{background:var(--selected)}
+.speeds{display:flex;gap:16px;align-items:center;font-size:13px;font-weight:500;color:var(--muted);margin:0 2px 12px}
+.speeds span{display:inline-flex;align-items:center;gap:4px}
+.speeds .d{color:var(--blue)}.speeds .u{color:var(--green)}
+.speeds .free{margin-left:auto}
+
+/* Cards and rows */
+.card{background:var(--surface);border-radius:var(--r)}
+.list{display:flex;flex-direction:column;gap:8px}
+.t{display:flex;align-items:center;gap:12px;padding:14px 12px 14px 16px;text-align:left;width:100%}
+.t:hover{background:#16191d}
+.t .body{flex:1;min-width:0}
+.name{font-weight:600;font-size:16px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.sub{font-size:13px;font-weight:500;color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.bar{height:6px;border-radius:3px;background:var(--track);overflow:hidden;margin:8px 0 6px}
+.bar>i{display:block;height:100%;border-radius:3px;background:var(--blue);transition:width .6s ease}
+.mini{width:40px;height:40px;border-radius:20px;display:grid;place-items:center;flex:none;background:var(--surface2);color:var(--muted)}
+.mini:hover{background:var(--selected)}
+
+.empty{text-align:center;padding:72px 24px;color:var(--muted)}
+.empty .ring{width:72px;height:72px;border-radius:36px;border:2px solid var(--track);display:grid;place-items:center;margin:0 auto 18px;color:var(--muted)}
+.empty h2{color:var(--text);font-size:17px;margin:0 0 6px}
+.empty p{margin:0 auto;max-width:300px;font-size:14px}
+
+/* Buttons */
+.btn{height:52px;border-radius:16px;padding:0 18px;display:inline-flex;align-items:center;justify-content:center;gap:8px;font-weight:600;background:var(--surface);color:var(--text)}
+.btn:hover:not(:disabled){background:var(--surface2)}
+.btn.solid{background:var(--blue);color:#000}
+.btn.solid:hover:not(:disabled){background:#6ac3ff}
+.btn.tint{background:rgba(70,180,255,.14);color:var(--blue)}
+.btn.warn{background:rgba(255,143,69,.14);color:var(--orange)}
+.btn.green{background:rgba(95,211,141,.14);color:var(--green)}
+.btn:disabled{background:var(--selected);color:var(--dim)}
+.btn.wide{width:100%}
+
+/* Detail */
+.chip{display:inline-flex;align-items:center;gap:6px;height:32px;padding:0 12px;border-radius:16px;font-size:14px;font-weight:600}
+.dname{font-size:19px;font-weight:600;margin:10px 2px 14px;overflow-wrap:anywhere}
+.fig{display:flex;align-items:flex-end;justify-content:space-between;gap:12px;margin:0 2px}
+.big{font-size:52px;font-weight:300;line-height:1;letter-spacing:-.02em}
+.big small{font-size:26px;color:var(--muted);margin-left:2px}
+.fig .r{text-align:right}
+.fig .r b{display:block;font-size:15px}
+.tiles{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin:16px 0}
+.tile{padding:12px 14px}
+.tile .k{font-size:13px;color:var(--muted);font-weight:500}
+.tile .v{font-size:18px;font-weight:600;margin-top:2px}
+.acts{display:flex;gap:8px}
+.acts .btn{flex:1}
+.acts .btn.sq{flex:none;width:52px;padding:0}
+h3{font-size:13px;font-weight:600;color:var(--muted);letter-spacing:.08em;text-transform:uppercase;margin:26px 4px 10px}
+
+/* File tree */
+.tree{overflow:hidden}
+.row{display:flex;align-items:center;gap:10px;min-height:52px;padding:6px 12px;border-top:1px solid var(--line)}
+.row:first-child{border-top:0}
+.row .nm{flex:1;min-width:0}
+.row .nm .name{font-size:15px}
+.row .sz{font-size:13px;color:var(--muted);font-weight:500;white-space:nowrap}
+.row.off .name{color:var(--muted)}
+.row .tw{width:28px;height:28px;display:grid;place-items:center;color:var(--muted);flex:none;border-radius:8px;transition:transform .15s}
+.row .tw.open{transform:rotate(90deg)}
+.row .tw:hover{background:var(--surface2)}
+.row .ic{color:var(--muted);flex:none}
+.fbar{height:3px;border-radius:2px;background:var(--track);overflow:hidden;margin-top:6px}
+.fbar>i{display:block;height:100%;background:var(--blue)}
+.box{width:24px;height:24px;border-radius:7px;border:2px solid #3A404A;display:grid;place-items:center;flex:none;color:#000}
+.box.on{background:var(--blue);border-color:var(--blue)}
+.box.some{background:var(--blue);border-color:var(--blue)}
+.box svg{width:16px;height:16px;stroke-width:3}
+.foot{position:sticky;bottom:0;margin:12px -16px 0;padding:12px 16px calc(12px + env(safe-area-inset-bottom));
+  background:linear-gradient(transparent,var(--bg) 18px);display:flex;align-items:center;gap:12px}
+.foot .sum{flex:1;min-width:0}
+.foot .sum b{display:block}
+.foot .btn{min-width:130px}
+
+/* Forms */
+.lab{display:block;font-weight:600;margin:0 0 10px}
+textarea,input[type=password],input[type=text]{width:100%;border-radius:14px;border:2px solid var(--selected);background:#000;padding:12px 14px;outline:0}
+textarea{min-height:110px;resize:vertical;font:13px/1.45 ui-monospace,SFMono-Regular,Menlo,monospace;overflow-wrap:anywhere}
+textarea:focus,input:focus{border-color:var(--blue)}
+.pad{padding:16px}
+.drop{display:block;border:2px dashed var(--selected);border-radius:14px;padding:26px 16px;text-align:center;color:var(--muted);cursor:pointer;transition:.15s}
+.drop:hover,.drop.over{border-color:var(--blue);color:var(--text);background:rgba(70,180,255,.06)}
+.drop b{color:var(--blue)}
+.msg{border-radius:14px;padding:12px 14px;margin:0 0 12px;font-weight:500;background:rgba(70,180,255,.14);color:var(--blue)}
+.msg.err{background:rgba(255,143,69,.14);color:var(--orange)}
+.gap{height:10px}
+
+/* Settings */
+.set{padding:14px 16px 16px}
+.set .hd{display:flex;align-items:center;gap:8px;margin-bottom:12px}
+.set .hd b{flex:1;font-weight:500}
+.set .hd span{color:var(--muted);font-size:14px;font-weight:500}
+.pills{display:grid;grid-template-columns:repeat(4,1fr);gap:6px}
+.pill{height:44px;border-radius:12px;background:var(--surface2);font-weight:600;font-size:14px;border:2px solid transparent}
+.pill.on{border-color:var(--blue);color:var(--blue);background:rgba(70,180,255,.08)}
+.pill:hover:not(.on){background:var(--selected)}
+.togrow{display:flex;align-items:center;gap:12px;width:100%;text-align:left}
+.togrow>span{min-width:0}
+.tog{width:52px;height:32px;border-radius:16px;background:var(--track);position:relative;flex:none;transition:.2s}
+.tog::after{content:"";position:absolute;top:4px;left:4px;width:24px;height:24px;border-radius:12px;background:#fff;transition:.2s}
+.tog.on{background:var(--purple)}
+.tog.on::after{left:24px}
+.stack{display:flex;flex-direction:column;gap:8px}
+.note{color:var(--muted);font-size:13px;margin:8px 4px 0}
+.store{height:8px;border-radius:4px;background:var(--track);overflow:hidden;display:flex;gap:2px;margin:10px 0 8px}
+.store i{display:block;height:100%}
+
+/* Login */
+.login{min-height:100vh;display:grid;place-items:center;padding:24px 16px}
+.login .card{width:100%;max-width:360px;padding:28px 20px 20px;text-align:center}
+.login .logo{width:64px;height:64px;border-radius:32px;background:rgba(70,180,255,.14);color:var(--blue);display:grid;place-items:center;margin:0 auto 14px}
+.login h1{font-size:22px;margin:0 0 4px}
+.login p{color:var(--muted);margin:0 0 20px;font-size:14px}
+.login form{display:flex;flex-direction:column;gap:10px;text-align:left}
+.login .msg{margin:0}
+
+dialog{background:var(--surface);color:var(--text);border:0;border-radius:22px;padding:20px;width:min(400px,calc(100vw - 32px))}
+dialog::backdrop{background:rgba(0,0,0,.7)}
+dialog h2{font-size:18px;margin:0 0 4px}
+dialog p{color:var(--muted);margin:0 0 16px;font-size:14px;overflow-wrap:anywhere}
+dialog .stack .btn{width:100%}
+.toast{position:fixed;left:50%;bottom:calc(20px + env(safe-area-inset-bottom));transform:translateX(-50%);background:var(--surface2);padding:12px 18px;border-radius:14px;
+  font-weight:500;box-shadow:0 8px 30px rgba(0,0,0,.6);max-width:calc(100vw - 32px);z-index:9}
+.toast.err{color:var(--orange)}
+@media (max-width:380px){.big{font-size:44px}.pill{font-size:13px}}
+</style>
+</head>
+<body>
+<div id="app"></div>
+<dialog id="dlg"></dialog>
+<div id="toast" class="toast hidden"></div>
+
+<script>
+"use strict";
+// ---- Icons (Lucide, ISC licence) ----
+const P = {
+  down:'<path d="M12 5v14"/><path d="m19 12-7 7-7-7"/>',
+  up:'<path d="m5 12 7-7 7 7"/><path d="M12 19V5"/>',
+  plus:'<path d="M5 12h14"/><path d="M12 5v14"/>',
+  sliders:'<path d="M4 21v-7M4 10V3M12 21v-9M12 8V3M20 21v-5M20 12V3M2 14h4M10 8h4M18 16h4"/>',
+  pause:'<rect x="14" y="4" width="4" height="16" rx="1"/><rect x="6" y="4" width="4" height="16" rx="1"/>',
+  play:'<polygon points="6 3 20 12 6 21 6 3"/>',
+  retry:'<path d="M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8"/><path d="M3 3v5h5"/>',
+  left:'<path d="m15 18-6-6 6-6"/>', right:'<path d="m9 18 6-6-6-6"/>',
+  x:'<path d="M18 6 6 18"/><path d="m6 6 12 12"/>', check:'<path d="M20 6 9 17l-5-5"/>', minus:'<path d="M5 12h14"/>',
+  folder:'<path d="M20 20a2 2 0 0 0 2-2V8a2 2 0 0 0-2-2h-7.9a2 2 0 0 1-1.69-.9L9.6 3.9A2 2 0 0 0 7.93 3H4a2 2 0 0 0-2 2v13a2 2 0 0 0 2 2Z"/>',
+  file:'<path d="M15 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7Z"/><path d="M14 2v4a2 2 0 0 0 2 2h4"/>',
+  trash:'<path d="M3 6h18"/><path d="M19 6v14c0 1-1 2-2 2H7c-1 0-2-1-2-2V6"/><path d="M8 6V4c0-1 1-2 2-2h4c1 0 2 1 2 2v2"/><path d="M10 11v6M14 11v6"/>',
+  magnet:'<path d="m6 15-4-4 6.75-6.77a7.79 7.79 0 0 1 11 11L13 22l-4-4 6.39-6.36a2.14 2.14 0 0 0-3-3L6 15"/><path d="m5 8 4 4"/><path d="m12 15 4 4"/>',
+  upload:'<path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><path d="m17 8-5-5-5 5"/><path d="M12 3v12"/>',
+  out:'<path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"/><path d="m16 17 5-5-5-5"/><path d="M21 12H9"/>',
+  moon:'<path d="M12 3a6 6 0 0 0 9 9 9 9 0 1 1-9-9Z"/>',
+  lock:'<rect width="18" height="11" x="3" y="11" rx="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/>',
+  sd:'<path d="M6 22a2 2 0 0 1-2-2V6l4-4h10a2 2 0 0 1 2 2v16a2 2 0 0 1-2 2Z"/><path d="M8 10V7M12 10V7M16 10V7"/>',
+};
+const ic = (n, c='') => `<svg class="i ${c}" viewBox="0 0 24 24" aria-hidden="true">${P[n]}</svg>`;
+const esc = s => String(s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const $ = s => document.querySelector(s);
+// Sets a part of the page only when it changed, so a click is not lost to a redraw.
+function put(el, html) { if (el._h === html) return false; el.innerHTML = html; el._h = html; return true; }
+
+// ---- Formatting, as the board's screens ----
+function bytes(v) {
+  const u = ['B','KB','MB','GB','TB']; let i = 0;
+  while (v >= 1024 && i < u.length - 1) { v /= 1024; i++; }
+  return i === 0 ? `${Math.round(v)} B` : `${v < 10 ? v.toFixed(1).replace(/\.0$/, '') : Math.round(v)} ${u[i]}`;
+}
+const speed = v => `${bytes(v).replace(/^0 B$/, '0 KB')}/s`;
+function eta(left, sp) {
+  if (!sp || left <= 0) return '';
+  const s = Math.round(left / sp);
+  if (s < 60) return `${s} s left`;
+  if (s < 3600) return `${Math.round(s / 60)} min left`;
+  const h = Math.floor(s / 3600), m = Math.round((s % 3600) / 60);
+  return h >= 48 ? `${Math.round(h / 24)} days left` : `${h} h${m ? ` ${m} min` : ''} left`;
+}
+const pct = t => t.total > 0 ? Math.floor(t.done * 100 / t.total) : 0;
+const COL = {metadata:'var(--purple)',downloading:'var(--blue)',seeding:'var(--green)',done:'var(--teal)',error:'var(--orange)',waiting:'var(--grey)',paused:'var(--grey)'};
+const color = t => t.choosing ? 'var(--blue)' : COL[t.state];
+function word(t) {
+  if (t.choosing && t.state === 'paused') return 'Choose files';
+  if (t.state === 'error') return t.error === 9 ? 'SD card full' : t.error === -1 ? 'Lost' : t.error === -2 ? 'File over 2 GB' : 'Error';
+  return {metadata:'Getting file list',downloading:'Downloading',waiting:'Waiting',paused:'Paused',seeding:'Seeding',done:'Done'}[t.state];
+}
+const stIcon = t => t.choosing ? 'right' : ({metadata:'magnet',downloading:'down',seeding:'up',done:'check',error:'retry'}[t.state] || 'pause');
+
+// ---- The board ----
+let S = null;               // the latest /api/state
+let known = null;           // gids before an add, to open the new one
+let toastTimer = 0;
+
+async function api(path, form, body) {
+  const opt = {cache: 'no-store'};
+  if (form || body) {
+    opt.method = 'POST';
+    opt.headers = {'X-ESPT': '1'};
+    opt.body = body || new URLSearchParams(form);
+  }
+  let r;
+  try { r = await fetch('/api/' + path, opt); }
+  catch (e) { throw new Error('The board did not answer.'); }
+  let j = {};
+  try { j = await r.json(); } catch (e) {}
+  if (r.status === 401 && path !== 'login') { signedOut(); throw new Error(j.error || 'Sign in first.'); }
+  if (!r.ok) throw new Error(j.error || `Something went wrong (${r.status}).`);
+  return j;
+}
+function toast(text, err) {
+  const t = $('#toast');
+  t.textContent = text; t.className = 'toast' + (err ? ' err' : '');
+  clearTimeout(toastTimer); toastTimer = setTimeout(() => t.classList.add('hidden'), 3500);
+}
+async function act(gid, what) {
+  try { await api('act', {gid, do: what}); poll(); } catch (e) { toast(e.message, true); }
+}
+
+// ---- Signing in ----
+let signed = false;
+function signedOut() {
+  signed = false;
+  if (location.hash !== '#/login') location.hash = '#/login';
+  else route();
+}
+function login(err) {
+  $('#app').innerHTML = `<div class="login"><div class="card">
+    <div class="logo">${ic('down','l')}</div>
+    <h1>ESPTorrent</h1><p>Enter the board's password.</p>
+    <form id="lf">
+      ${err ? `<div class="msg err">${esc(err)}</div>` : ''}
+      <input id="pw" type="password" autocomplete="current-password" placeholder="Password" aria-label="Password" required autofocus>
+      <button class="btn solid wide">Sign in</button>
+    </form>
+    <p class="note" style="margin:16px 0 0">Forgot it? On the board: Settings, then Web page.</p>
+  </div></div>`;
+  $('#lf').onsubmit = async e => {
+    e.preventDefault();
+    const b = e.target.querySelector('button'); b.disabled = true;
+    try { await api('login', {password: $('#pw').value}); signed = true; location.hash = '#/'; start(); }
+    catch (x) { login(x.message); }
+  };
+}
+
+// ---- Routes: #/ list, #/t/<gid>, #/add, #/settings ----
+let view = '', vgid = '';
+function route() {
+  if (keyIn()) return;
+  const h = location.hash || '#/';
+  if (!signed || h === '#/login') { view = 'login'; login(); return; }
+  const m = h.match(/^#\/t\/([0-9a-f]{16})$/);
+  const nv = m ? 'detail' : h === '#/add' ? 'add' : h === '#/settings' ? 'settings' : 'list';
+  if (nv !== view || (m && m[1] !== vgid)) {
+    view = nv; vgid = m ? m[1] : '';
+    if (view === 'detail') resetFiles();
+    window.scrollTo(0, 0);
+    build();
+  }
+}
+window.addEventListener('hashchange', route);
+
+function build() {
+  if (view === 'list') buildList();
+  else if (view === 'detail') buildDetail();
+  else if (view === 'add') buildAdd();
+  else if (view === 'settings') buildSettings();
+  update();
+}
+function update() {
+  if (!S) return;
+  if (view === 'list') updList();
+  else if (view === 'detail') updDetail();
+  else if (view === 'settings') updSettings();
+  else if (view === 'add') updAdd();
+}
+
+function header(title, back, right='') {
+  return `<div class="top">${back ? `<a class="round" href="${back}" aria-label="Back">${ic('left')}</a>` : ''}
+    <h1>${esc(title)}</h1>${right}</div>`;
+}
+
+// ---- Downloads ----
+function buildList() {
+  $('#app').innerHTML = `<div class="wrap">
+    ${header('Downloads', '', `<a class="round blue" href="#/add" aria-label="Add torrent">${ic('plus')}</a>
+      <a class="round" href="#/settings" aria-label="Settings">${ic('sliders')}</a>`)}
+    <div class="speeds" id="sp"></div><div class="list" id="ls"></div></div>`;
+}
+function speedsHtml() {
+  return `<span class="d">${ic('down','s')}${speed(S.down)}</span><span class="u">${ic('up','s')}${speed(S.up)}</span>
+    <span class="free">${S.sd ? bytes(S.sd_free) + ' free' : ''}</span>`;
+}
+function line(t) {
+  const p = pct(t), w = word(t);
+  if (t.state === 'downloading') {
+    const e = eta(t.total - t.done, t.down);
+    return `${p}% · ${bytes(t.done)} of ${bytes(t.total)}${e ? ' · ' + e : ''}`;
+  }
+  if (t.state === 'seeding') return `Seeding · ratio ${(t.total ? t.uploaded / t.total : 0).toFixed(2)} · ${speed(t.up)} up`;
+  if (t.state === 'done') return `Done · ${bytes(t.total)}`;
+  if (t.state === 'metadata') return `Getting file list · ${t.peers} peer${t.peers === 1 ? '' : 's'}`;
+  if (t.state === 'error') return `${w} · ${p}%`;
+  if (t.choosing) return t.total ? `${w} · ${bytes(t.total)}` : w;
+  return `${w} · ${p}% · ${bytes(t.done)} of ${bytes(t.total)}`;
+}
+function miniFor(t) {
+  if (t.choosing) return ['right', 'Choose files', null];
+  return ({downloading:['pause','Pause','pause'],waiting:['pause','Pause','pause'],metadata:['pause','Pause','pause'],
+    paused:['play','Resume','resume'],error:['retry','Retry','retry'],seeding:['check','Stop seeding','stop'],done:['check','Done',null]})[t.state];
+}
+function updList() {
+  put($('#sp'), speedsHtml());
+  const ls = $('#ls');
+  if (!S.sd) {
+    put(ls, `<div class="empty"><div class="ring">${ic('sd','l')}</div><h2>No SD card</h2>
+      <p>Downloads go to the SD card. Put one in the board and restart it.</p></div>`);
+    return;
+  }
+  if (!S.list.length) {
+    put(ls, `<div class="empty"><div class="ring">${ic('down','l')}</div><h2>Nothing downloading</h2>
+      <p>Add a magnet link or a .torrent file.</p><div class="gap"></div>
+      <a class="btn tint" href="#/add">${ic('plus')}Add torrent</a></div>`);
+    return;
+  }
+  if (!put(ls, S.list.map(t => {
+    const [mi, label, what] = miniFor(t);
+    const col = color(t), p = t.state === 'done' ? 100 : pct(t);
+    return `<div class="card t">
+      <a class="body" href="#/t/${t.gid}" style="color:inherit;text-decoration:none">
+        <div class="name">${esc(t.name)}</div>
+        <div class="bar"><i style="width:${p}%;background:${col}"></i></div>
+        <div class="sub" style="${t.state === 'error' ? 'color:var(--orange)' : ''}">${esc(line(t))}</div></a>
+      ${what ? `<button class="mini" data-g="${t.gid}" data-a="${what}" aria-label="${label}" title="${label}" style="color:${col}">${ic(mi,'s')}</button>`
+             : `<a class="mini" href="#/t/${t.gid}" aria-label="${label}" title="${label}" style="color:${col}">${ic(mi,'s')}</a>`}
+    </div>`;
+  }).join(''))) return;
+  ls.querySelectorAll('button[data-a]').forEach(b => b.onclick = () => act(b.dataset.g, b.dataset.a));
+}
+
+// ---- A torrent ----
+let F = null;          // {files, picked:Set, orig:Set, open:Set, gid, err}
+let filesAt = 0, filesBusy = false;
+function resetFiles() { F = null; filesAt = 0; }
+
+function buildDetail() {
+  $('#app').innerHTML = `<div class="wrap" id="dw">
+    ${header('', '#/', '')}<div id="dh"></div><div id="df"></div></div>`;
+}
+function torrent() { return S && S.list.find(t => t.gid === vgid); }
+
+function updDetail() {
+  const t = torrent();
+  if (!t) { location.hash = '#/'; return; }
+  const col = color(t), p = t.state === 'done' ? 100 : pct(t);
+  put($('#dw .top h1'), `<span class="chip" style="color:${col};background:color-mix(in srgb,${col} 14%,transparent)">${ic(stIcon(t),'s')}${esc(word(t))}</span>`);
+
+  if (t.state === 'metadata') {
+    if (put($('#dh'), `<div class="dname">${esc(t.name)}</div>
+      <div class="empty" style="padding:40px 16px"><div class="ring" style="border:0;background:rgba(168,139,255,.14);color:var(--purple)">${ic('magnet','l')}</div>
+      <h2>Getting the file list</h2><p>From ${t.peers} peer${t.peers === 1 ? '' : 's'}. Once it comes you choose what to download.</p></div>
+      <div class="stack"><button class="btn wide" id="skip">Download everything, skip choosing</button>
+      <button class="btn warn wide" id="cancel">${ic('x')}Cancel</button></div>`)) {
+      $('#skip').onclick = () => act(t.gid, 'skip');
+      $('#cancel').onclick = () => act(t.gid, 'remove');
+    }
+    put($('#df'), '');
+    return;
+  }
+
+  let right;
+  if (t.state === 'downloading') right = `<b>${esc(eta(t.total - t.done, t.down) || 'Downloading')}</b>`;
+  else if (t.state === 'seeding') right = `<b>Ratio ${(t.total ? t.uploaded / t.total : 0).toFixed(2)}</b>`;
+  else right = `<b>${esc(word(t))}</b>`;
+  const ratio = t.total ? t.uploaded / t.total : 0;
+  const tiles = [
+    ['Down', speed(t.down), 'var(--blue)'], ['Up', speed(t.up), 'var(--green)'],
+    ['Peers', String(t.peers), ''],
+    t.state === 'seeding' || t.state === 'done'
+      ? ['Uploaded', `${bytes(t.uploaded)} · ${ratio.toFixed(2)}`, '']
+      : ['Files', t.files > 0 ? `${t.picked} of ${t.files}` : '–', ''],
+  ];
+  let main;
+  if (t.choosing) main = '';
+  else if (t.state === 'downloading' || t.state === 'waiting' || t.state === 'metadata') main = `<button class="btn tint" data-a="pause">${ic('pause')}Pause</button>`;
+  else if (t.state === 'paused') main = `<button class="btn solid" data-a="resume">${ic('play')}Resume</button>`;
+  else if (t.state === 'seeding') main = `<button class="btn green" data-a="stop">${ic('check')}Stop seeding</button>`;
+  else if (t.state === 'error') main = `<button class="btn warn" data-a="retry">${ic('retry')}Retry</button>`;
+  else main = '';
+  if (put($('#dh'), `<div class="dname">${esc(t.name)}</div>
+    <div class="fig"><div class="big">${p}<small>%</small></div>
+      <div class="r">${right}<span class="sub">${t.choosing ? 'Nothing downloaded yet' : `${bytes(t.state === 'done' ? t.total : t.done)} of ${bytes(t.total)}`}</span></div></div>
+    <div class="bar" style="height:8px;border-radius:4px;margin:14px 0 0"><i style="width:${p}%;background:${col}"></i></div>
+    <div class="tiles">${tiles.map(([k, v, c]) => `<div class="card tile"><div class="k">${k}</div><div class="v" style="${c ? 'color:' + c : ''}">${esc(v)}</div></div>`).join('')}</div>
+    <div class="acts">${main}<button class="btn sq warn" id="rm" aria-label="Remove" title="Remove">${ic('trash')}</button></div>`)) {
+    $('#dh').querySelectorAll('button[data-a]').forEach(b => b.onclick = () => act(vgid, b.dataset.a));
+    $('#rm').onclick = () => { const x = torrent(); if (x) removeDialog(x); };
+  }
+  loadFiles(t);
+}
+
+function removeDialog(t) {
+  const d = $('#dlg');
+  d.innerHTML = `<h2>Remove this torrent?</h2><p>${esc(t.name)} · ${bytes(t.done)} on the card</p>
+    <div class="stack"><button class="btn" data-a="remove">Remove, keep files</button>
+    <button class="btn warn" data-a="delete">${ic('trash')}Remove and delete files</button>
+    <button class="btn" style="background:none;color:var(--muted)" data-a="">Cancel</button></div>`;
+  d.querySelectorAll('button').forEach(b => b.onclick = async () => {
+    d.close();
+    if (b.dataset.a) { await act(t.gid, b.dataset.a); location.hash = '#/'; }
+  });
+  d.showModal();
+}
+
+// The file tree. Picks are kept here while the list refreshes underneath.
+async function loadFiles(t) {
+  const dirty = F && !same(F.picked, F.orig);
+  const due = !F || (!dirty && !t.choosing && Date.now() - filesAt > 3000 && t.state !== 'done');
+  if (!due || filesBusy) { drawFiles(t); return; }
+  filesBusy = true;
+  try {
+    const j = await api('files?gid=' + t.gid);
+    if (vgid !== t.gid) return;
+    const sel = new Set(j.files.filter(f => f.sel).map(f => f.i));
+    if (!F || F.gid !== t.gid) {
+      const open = new Set();
+      if (j.files.length <= 30) j.files.forEach(f => { const p = f.path.split('/'); for (let i = 1; i < p.length; i++) open.add(p.slice(0, i).join('/')); });
+      F = {gid: t.gid, files: j.files, picked: new Set(sel), orig: sel, open, err: ''};
+    } else {
+      F.files = j.files; F.orig = sel;
+      if (!(F.picked.size && !same(F.picked, F.orig))) F.picked = new Set(sel);
+    }
+  } catch (e) {
+    if (!F) F = {gid: t.gid, files: [], picked: new Set(), orig: new Set(), open: new Set(), err: e.message};
+  } finally { filesBusy = false; filesAt = Date.now(); }
+  if (view === 'detail' && vgid === t.gid) drawFiles(torrent() || t);
+}
+const same = (a, b) => a.size === b.size && [...a].every(x => b.has(x));
+
+function tree(files) {
+  const root = {dirs: new Map(), files: [], path: ''};
+  for (const f of files) {
+    const parts = f.path.split('/'); let n = root;
+    for (let i = 0; i < parts.length - 1; i++) {
+      const p = parts.slice(0, i + 1).join('/');
+      if (!n.dirs.has(parts[i])) n.dirs.set(parts[i], {dirs: new Map(), files: [], path: p, name: parts[i]});
+      n = n.dirs.get(parts[i]);
+    }
+    n.files.push({...f, name: parts[parts.length - 1]});
+  }
+  return root;
+}
+function leaves(n, out = []) { n.files.forEach(f => out.push(f)); n.dirs.forEach(d => leaves(d, out)); return out; }
+
+function drawFiles(t) {
+  const el = $('#df');
+  if (!F) { put(el, `<h3>Files</h3><div class="card pad sub">Reading the file list…</div>`); return; }
+  if (F.err && !F.files.length) {
+    put(el, `<h3>Files</h3><div class="card pad sub">${t.state === 'done' ? 'Finished torrents keep no file list.' : esc(F.err)}</div>`);
+    return;
+  }
+  const scrollY = window.scrollY;
+  const rows = [];
+  const progress = !t.choosing;
+  const walk = (n, depth) => {
+    const dirs = [...n.dirs.values()].sort((a, b) => a.name.localeCompare(b.name));
+    for (const d of dirs) {
+      const all = leaves(d), on = all.filter(f => F.picked.has(f.i)).length, size = all.reduce((s, f) => s + f.len, 0);
+      const open = F.open.has(d.path);
+      const st = on === 0 ? '' : on === all.length ? 'on' : 'some';
+      rows.push(`<div class="row ${on ? '' : 'off'}" style="padding-left:${12 + depth * 22}px">
+        <button class="box ${st}" data-d="${esc(d.path)}" aria-label="Pick folder ${esc(d.name)}">${st === 'on' ? ic('check') : st === 'some' ? ic('minus') : ''}</button>
+        <button class="tw ${open ? 'open' : ''}" data-o="${esc(d.path)}" aria-label="${open ? 'Close' : 'Open'} ${esc(d.name)}">${ic('right','s')}</button>
+        ${ic('folder','ic s')}
+        <div class="nm"><div class="name">${esc(d.name)}</div><div class="sub">${all.length} file${all.length === 1 ? '' : 's'}</div></div>
+        <div class="sz">${bytes(size)}</div></div>`);
+      if (open) walk(d, depth + 1);
+    }
+    for (const f of [...n.files].sort((a, b) => a.name.localeCompare(b.name))) {
+      const on = F.picked.has(f.i), fp = f.len ? Math.floor(f.done * 100 / f.len) : 0;
+      rows.push(`<div class="row ${on ? '' : 'off'}" style="padding-left:${12 + depth * 22}px">
+        <button class="box ${on ? 'on' : ''}" data-f="${f.i}" aria-label="Pick ${esc(f.name)}">${on ? ic('check') : ''}</button>
+        <span style="width:28px;flex:none"></span>${ic('file','ic s')}
+        <div class="nm"><div class="name">${esc(f.name)}</div>
+          ${progress && on && f.done < f.len ? `<div class="fbar"><i style="width:${fp}%"></i></div>` : progress && on && f.len && f.done >= f.len ? '<div class="sub" style="color:var(--teal)">Complete</div>' : ''}</div>
+        <div class="sz">${progress && on && f.done && f.done < f.len ? `${fp}% · ` : ''}${bytes(f.len)}</div></div>`);
+    }
+  };
+  walk(tree(F.files), 0);
+
+  const picked = F.files.filter(f => F.picked.has(f.i));
+  const size = picked.reduce((s, f) => s + f.len, 0), need = picked.reduce((s, f) => s + f.len - f.done, 0);
+  const dirty = !same(F.picked, F.orig);
+  const tooBig = need > S.sd_free;
+  let foot = '';
+  if (t.choosing || dirty) {
+    const label = t.choosing ? 'Start' : 'Save';
+    const btn = !picked.length ? `<button class="btn" disabled>${label}</button>`
+      : tooBig ? `<button class="btn warn" disabled title="${bytes(need)} needed, ${bytes(S.sd_free)} free">Too big</button>`
+      : `<button class="btn solid" id="go">${t.choosing ? ic('down') : ic('check')}${label}</button>`;
+    foot = `<div class="foot"><div class="sum"><b>${bytes(size)} picked</b>
+      <span class="sub">${picked.length} of ${F.files.length} files${tooBig ? ` · ${bytes(S.sd_free)} free` : ''}</span></div>
+      ${dirty && !t.choosing ? `<button class="btn" id="undo">Undo</button>` : ''}${btn}</div>`;
+  }
+  const allOn = picked.length === F.files.length;
+  if (!put(el, `<div class="top" style="min-height:0;margin:26px 4px 10px"><h3 style="margin:0;flex:1">${t.choosing ? 'Choose files' : 'Files'}</h3>
+    ${F.files.length > 1 ? `<button class="btn" style="height:36px;font-size:14px;color:var(--blue)" id="all">${allOn ? 'None' : 'All'}</button>` : ''}</div>
+    <div class="card tree">${rows.join('')}</div>${foot}`)) return;
+  const redraw = () => drawFiles(torrent() || t);
+
+  el.querySelectorAll('[data-f]').forEach(b => b.onclick = () => { const i = +b.dataset.f; F.picked.has(i) ? F.picked.delete(i) : F.picked.add(i); redraw(); });
+  el.querySelectorAll('[data-d]').forEach(b => b.onclick = () => {
+    const d = findDir(tree(F.files), b.dataset.d), all = leaves(d), on = all.every(f => F.picked.has(f.i));
+    all.forEach(f => on ? F.picked.delete(f.i) : F.picked.add(f.i)); redraw();
+  });
+  el.querySelectorAll('[data-o]').forEach(b => b.onclick = () => { const p = b.dataset.o; F.open.has(p) ? F.open.delete(p) : F.open.add(p); redraw(); });
+  const all = $('#all'); if (all) all.onclick = () => { F.picked = allOn ? new Set() : new Set(F.files.map(f => f.i)); redraw(); };
+  const undo = $('#undo'); if (undo) undo.onclick = () => { F.picked = new Set(F.orig); redraw(); };
+  const go = $('#go'); if (go) go.onclick = async () => {
+    go.disabled = true;
+    const now = torrent() || t;
+    const running = ['downloading', 'waiting', 'seeding'].includes(now.state);
+    try {
+      await api('select', {gid: now.gid, files: [...F.picked].sort((a, b) => a - b).join(','), start: now.choosing || running ? 1 : 0});
+      F.orig = new Set(F.picked); filesAt = 0;
+      toast(now.choosing ? 'Started.' : 'Saved.');
+      poll();
+    } catch (e) { toast(e.message, true); go.disabled = false; }
+  };
+  window.scrollTo(0, scrollY);
+}
+function findDir(n, path) {
+  for (const d of n.dirs.values()) { if (d.path === path) return d; if (path.startsWith(d.path + '/')) return findDir(d, path); }
+  return n;
+}
+
+// ---- Adding ----
+function buildAdd() {
+  $('#app').innerHTML = `<div class="wrap">${header('Add torrent', '#/')}
+    <div id="am"></div>
+    <form class="card pad" id="fm"><label class="lab" for="m">${ic('magnet','s')} Magnet link</label>
+      <textarea id="m" placeholder="magnet:?xt=urn:btih:…" required spellcheck="false" autocapitalize="off"></textarea>
+      <div class="gap"></div><button class="btn solid wide">Add magnet link</button></form>
+    <div class="gap"></div>
+    <div class="card pad"><div class="lab">.torrent file</div>
+      <label class="drop" id="drop">${ic('upload','l')}<div style="margin-top:8px"><b>Choose a file</b> or drop it here</div>
+      <div class="sub" style="margin-top:4px">Saved in /torrents on the card</div>
+      <input id="f" type="file" accept=".torrent,application/x-bittorrent" class="hidden"></label></div>
+    <p class="note">Next you choose which files to download. Each file must be under 2 GB.</p></div>`;
+  const msg = (t, err) => { $('#am').innerHTML = t ? `<div class="msg ${err ? 'err' : ''}">${esc(t)}</div>` : ''; };
+  const added = () => { known = new Set(S ? S.list.map(t => t.gid) : []); msg('Added. Waiting for it on the board…'); poll(); };
+  $('#fm').onsubmit = async e => {
+    e.preventDefault();
+    const b = e.target.querySelector('button'); b.disabled = true;
+    try { await api('magnet', {uri: $('#m').value.trim()}); $('#m').value = ''; added(); }
+    catch (x) { msg(x.message, true); }
+    b.disabled = false;
+  };
+  const send = async f => {
+    if (!f) return;
+    msg(`Uploading ${f.name}…`);
+    try { await api('upload?name=' + encodeURIComponent(f.name), null, f); added(); }
+    catch (x) { msg(x.message, true); }
+  };
+  $('#f').onchange = e => send(e.target.files[0]);
+  const d = $('#drop');
+  ['dragenter', 'dragover'].forEach(n => d.addEventListener(n, e => { e.preventDefault(); d.classList.add('over'); }));
+  ['dragleave', 'drop'].forEach(n => d.addEventListener(n, e => { e.preventDefault(); d.classList.remove('over'); }));
+  d.addEventListener('drop', e => send(e.dataTransfer.files[0]));
+}
+function updAdd() {}
+
+// ---- Settings ----
+const DOWN = ['1 MB/s', '3 MB/s', '5 MB/s', 'None'], UP = ['100 KB/s', '500 KB/s', '1 MB/s', 'None'];
+const SEED = ['Off', '0.5', '1.0', '2.0'], RUN = ['1', '2', '3', '4'];
+function buildSettings() {
+  $('#app').innerHTML = `<div class="wrap">${header('Settings', '#/')}
+    <div class="stack" id="ss"></div>
+    <h3>Password</h3>
+    <form class="card pad" id="pf" autocomplete="on">
+      <input type="text" name="username" value="esptorrent" autocomplete="username" class="hidden" aria-hidden="true">
+      <div id="pm"></div>
+      <input id="pc" type="password" autocomplete="current-password" placeholder="Current password" aria-label="Current password" required>
+      <div class="gap"></div>
+      <input id="pn" type="password" autocomplete="new-password" placeholder="New password, 6 characters or more" aria-label="New password" minlength="6" maxlength="64" required>
+      <div class="gap"></div><button class="btn tint wide">${ic('lock')}Change password</button>
+      <p class="note" style="margin:10px 2px 0">Signs out every other phone and computer.</p></form>
+    <div class="gap"></div>
+    <button class="btn wide" id="lo">${ic('out')}Sign out</button></div>`;
+  $('#pf').onsubmit = async e => {
+    e.preventDefault();
+    const m = $('#pm'), b = e.target.querySelector('button'); b.disabled = true;
+    try {
+      await api('password', {current: $('#pc').value, new: $('#pn').value});
+      $('#pc').value = $('#pn').value = '';
+      m.innerHTML = `<div class="msg">Password changed.</div>`;
+    } catch (x) { m.innerHTML = `<div class="msg err">${esc(x.message)}</div>`; }
+    b.disabled = false;
+  };
+  $('#lo').onclick = async () => { try { await api('logout', {}); } catch (e) {} signedOut(); };
+}
+function pills(key, labels) {
+  return `<div class="pills">${labels.map((l, i) => `<button class="pill ${S.settings[key] === i ? 'on' : ''}" data-k="${key}" data-v="${i}">${l}</button>`).join('')}</div>`;
+}
+function updSettings() {
+  const v = S.settings, ss = $('#ss');
+  const used = S.sd_total - S.sd_free, dl = Math.min(S.list.reduce((s, t) => s + t.done, 0), used);
+  const html = `
+    <div class="card set"><div class="hd">${ic('sd','s')}<b>SD card</b><span>${S.sd ? `${bytes(used)} of ${bytes(S.sd_total)}` : 'No card'}</span></div>
+      ${S.sd ? `<div class="store"><i style="width:${dl * 100 / S.sd_total}%;background:var(--blue)"></i><i style="width:${(used - dl) * 100 / S.sd_total}%;background:var(--grey)"></i></div>
+      <div class="sub">Downloads ${bytes(dl)} · Other ${bytes(used - dl)} · ${bytes(S.sd_free)} free</div>` : ''}</div>
+    <div class="card set"><div class="hd"><span style="color:var(--blue)">${ic('down','s')}</span><b>Download limit</b><span>${v.down === 3 ? 'No limit' : DOWN[v.down]}</span></div>${pills('down', DOWN)}</div>
+    <div class="card set"><div class="hd"><span style="color:var(--green)">${ic('up','s')}</span><b>Upload limit</b><span>${v.up === 3 ? 'No limit' : UP[v.up]}</span></div>${pills('up', UP)}</div>
+    <div class="card set"><button class="togrow" data-k="night"><span style="color:var(--purple)">${ic('moon','s')}</span>
+      <span style="flex:1"><b style="font-weight:500">Slower at night</b><div class="sub">Halves both limits from 00:00 to 07:00</div></span>
+      <span class="tog ${v.night ? 'on' : ''}" role="switch" aria-checked="${v.night}"></span></button></div>
+    <div class="card set"><div class="hd"><span style="color:var(--green)">${ic('up','s')}</span><b>Seeding: stop at ratio</b><span>${v.seed ? SEED[v.seed] : 'No seeding'}</span></div>${pills('seed', SEED)}
+      <div class="note" style="margin:10px 2px 0">Applies to torrents added from now on.</div></div>
+    <div class="card set"><div class="hd"><span style="color:var(--blue)">${ic('down','s')}</span><b>Downloads at once</b><span>${RUN[v.running]}</span></div>${pills('running', RUN)}</div>`;
+  if (!put(ss, html)) return;
+  ss.querySelectorAll('[data-k]').forEach(b => b.onclick = async () => {
+    const k = b.dataset.k, val = k === 'night' ? (v.night ? 0 : 1) : +b.dataset.v;
+    S.settings[k] = k === 'night' ? !!val : val; updSettings();
+    try { await api('settings', {[k]: val}); } catch (e) { toast(e.message, true); poll(); }
+  });
+}
+
+// ---- Polling ----
+let timer = 0, polling = false;
+async function poll() {
+  clearTimeout(timer);
+  if (!signed) return;
+  if (!polling) {
+    polling = true;
+    try {
+      const old = S;
+      S = await api('state');
+      // A magnet's file list arrives as a new torrent with a new gid: follow it.
+      const was = old && vgid && !torrent() && old.list.find(t => t.gid === vgid);
+      if (was) {
+        const n = S.list.find(t => t.name === was.name && !old.list.some(o => o.gid === t.gid));
+        if (n) { vgid = n.gid; history.replaceState(null, '', '#/t/' + n.gid); }
+      }
+      if (known) {
+        const n = S.list.find(t => !known.has(t.gid));
+        if (n) { known = null; location.hash = '#/t/' + n.gid; }
+      }
+      update();
+    } catch (e) { if (signed) toast(e.message, true); }
+    polling = false;
+  }
+  if (signed) timer = setTimeout(poll, document.hidden ? 5000 : 1000);
+}
+document.addEventListener('visibilitychange', () => { if (!document.hidden) poll(); });
+
+function start() { route(); poll(); }
+
+// Opened from the board's QR code: a one-time key signs in.
+function keyIn() {
+  const m = location.hash.match(/^#k=([0-9a-f]{32})$/);
+  if (!m) return false;
+  history.replaceState(null, '', '#/');
+  api('login', {key: m[1]}).then(() => { signed = true; view = ''; start(); })
+    // A used or old link is no problem when this browser is still signed in.
+    .catch(e => api('state').then(s => { S = s; signed = true; view = ''; start(); })
+      .catch(() => { signed = false; view = 'login'; login(e.message); }));
+  return true;
+}
+(async () => {
+  if (keyIn()) return;
+  try { S = await api('state'); signed = true; start(); }
+  catch (e) { signed = false; view = 'login'; login(); }
+})();
+</script>
+</body>
+</html>
