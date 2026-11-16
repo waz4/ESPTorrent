@@ -206,7 +206,7 @@ const char *state_word(const engine::Torrent &t) {
     case State::Paused: return "Paused";
     case State::Seeding: return "Seeding";
     case State::Done: return "Done";
-    case State::Error: return t.error == 9 ? "SD card full" : t.error == -1 ? "Lost" : t.error == engine::TOO_BIG ? "File over 2 GB" : "Error";
+    case State::Error: return t.error == 9 ? "SD card full" : t.error == -1 ? "Lost" : t.error == engine::TOO_BIG ? "File over 4 GB" : "Error";
   }
   return "";
 }

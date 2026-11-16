@@ -94,6 +94,10 @@ static void meta_text(const engine::Torrent &t, char *b, size_t n) {
   switch (t.state) {
     case State::Metadata: snprintf(b, n, "Getting file list \xC2\xB7 %d peers", t.peers); break;
     case State::Downloading:
+      if (t.checking) {
+        snprintf(b, n, "Checking files \xC2\xB7 %s", total);
+        break;
+      }
       fmt_eta(x, sizeof x, t.total - t.done, t.down);
       snprintf(b, n, "%d%% \xC2\xB7 %s of %s%s%s", pct, done, total, x[0] ? " \xC2\xB7 " : "", x);
       break;

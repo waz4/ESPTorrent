@@ -1,0 +1,267 @@
+diff --git a/src/AbstractDiskWriter.cc b/src/AbstractDiskWriter.cc
+index 0568bfa..e7e4ca3 100644
+--- a/src/AbstractDiskWriter.cc
++++ b/src/AbstractDiskWriter.cc
+@@ -160,7 +160,7 @@ void AbstractDiskWriter::closeFile()
+ #ifdef __MINGW32__
+     CloseHandle(fd_);
+ #else  // !__MINGW32__
+-    close(fd_);
++    a2close(fd_);
+ #endif // !__MINGW32__
+     fd_ = A2_BAD_FD;
+   }
+@@ -213,7 +213,7 @@ int openFileWithFlags(const std::string& filename, int flags,
+                       error_code::Value errCode)
+ {
+   int fd;
+-  while ((fd = a2open(utf8ToWChar(filename).c_str(), flags, OPEN_MODE)) == -1 &&
++  while ((fd = a2diskopen(utf8ToWChar(filename).c_str(), flags, OPEN_MODE)) == -1 &&
+          errno == EINTR)
+     ;
+   if (fd < 0) {
+@@ -276,7 +276,7 @@ ssize_t AbstractDiskWriter::writeDataInternal(const unsigned char* data,
+       }
+ #else  // !__MINGW32__
+       ssize_t ret = 0;
+-      while ((ret = write(fd_, data + writtenLength, len - writtenLength)) ==
++      while ((ret = a2write(fd_, data + writtenLength, len - writtenLength)) ==
+                  -1 &&
+              errno == EINTR)
+         ;
+@@ -313,7 +313,7 @@ ssize_t AbstractDiskWriter::readDataInternal(unsigned char* data, size_t len,
+     }
+ #else  // !__MINGW32__
+     ssize_t ret = 0;
+-    while ((ret = read(fd_, data, len)) == -1 && errno == EINTR)
++    while ((ret = a2read(fd_, data, len)) == -1 && errno == EINTR)
+       ;
+     return ret;
+ #endif // !__MINGW32__
+@@ -598,7 +598,7 @@ void AbstractDiskWriter::flushOSBuffers()
+ #ifdef __MINGW32__
+   FlushFileBuffers(fd_);
+ #else  // !__MINGW32__
+-  fsync(fd_);
++  a2fsync(fd_);
+ #endif // __MINGW32__
+ }
+ 
+diff --git a/src/File.cc b/src/File.cc
+index 48bb8bf..0b9262d 100644
+--- a/src/File.cc
++++ b/src/File.cc
+@@ -152,6 +152,13 @@ int64_t File::size()
+   CloseHandle(hn);
+   return rv ? fileSize.QuadPart : 0;
+ #else  // !__MINGW32__
++#  ifdef A2_BIG_FILES
++  // st_size is a 32-bit off_t here.
++  const int64_t big = a2big_size(name_.c_str());
++  if (big >= 0) {
++    return big;
++  }
++#  endif // A2_BIG_FILES
+   a2_struct_stat fstat;
+   if (fillStat(fstat) < 0) {
+     return 0;
+diff --git a/src/FtpNegotiationCommand.cc b/src/FtpNegotiationCommand.cc
+index d9100b4..f20625c 100644
+--- a/src/FtpNegotiationCommand.cc
++++ b/src/FtpNegotiationCommand.cc
+@@ -32,6 +32,7 @@
+  * files in the program, then also delete it here.
+  */
+ /* copyright --> */
++#include "a2io.h"
+ #include "FtpNegotiationCommand.h"
+ 
+ #include <stdint.h>
+@@ -512,7 +513,7 @@ bool FtpNegotiationCommand::recvSize()
+     return false;
+   }
+   if (status == 213) {
+-    if (size > std::numeric_limits<a2_off_t>::max()) {
++    if (size > A2_FILE_SIZE_MAX) {
+       throw DL_ABORT_EX2(fmt(EX_TOO_LARGE_FILE, size),
+                          error_code::FTP_PROTOCOL_ERROR);
+     }
+diff --git a/src/HttpHeader.cc b/src/HttpHeader.cc
+index 58981dd..6191692 100644
+--- a/src/HttpHeader.cc
++++ b/src/HttpHeader.cc
+@@ -32,6 +32,7 @@
+  * files in the program, then also delete it here.
+  */
+ /* copyright --> */
++#include "a2io.h"
+ #include "HttpHeader.h"
+ #include "Range.h"
+ #include "util.h"
+@@ -98,7 +99,7 @@ Range HttpHeader::getRange() const
+           contentLength < 0) {
+         throw DL_ABORT_EX("Content-Length must be positive integer");
+       }
+-      else if (contentLength > std::numeric_limits<a2_off_t>::max()) {
++      else if (contentLength > A2_FILE_SIZE_MAX) {
+         throw DOWNLOAD_FAILURE_EXCEPTION(fmt(EX_TOO_LARGE_FILE, contentLength));
+       }
+       else if (contentLength == 0) {
+@@ -152,13 +153,13 @@ Range HttpHeader::getRange() const
+       startByte < 0 || endByte < 0 || entityLength < 0) {
+     throw DL_ABORT_EX("byte-range-spec must be positive");
+   }
+-  if (startByte > std::numeric_limits<a2_off_t>::max()) {
++  if (startByte > A2_FILE_SIZE_MAX) {
+     throw DOWNLOAD_FAILURE_EXCEPTION(fmt(EX_TOO_LARGE_FILE, startByte));
+   }
+-  if (endByte > std::numeric_limits<a2_off_t>::max()) {
++  if (endByte > A2_FILE_SIZE_MAX) {
+     throw DOWNLOAD_FAILURE_EXCEPTION(fmt(EX_TOO_LARGE_FILE, endByte));
+   }
+-  if (entityLength > std::numeric_limits<a2_off_t>::max()) {
++  if (entityLength > A2_FILE_SIZE_MAX) {
+     throw DOWNLOAD_FAILURE_EXCEPTION(fmt(EX_TOO_LARGE_FILE, entityLength));
+   }
+   return Range(startByte, endByte, entityLength);
+diff --git a/src/MetalinkParserStateV3Impl.cc b/src/MetalinkParserStateV3Impl.cc
+index 7e839bd..7dcfb5f 100644
+--- a/src/MetalinkParserStateV3Impl.cc
++++ b/src/MetalinkParserStateV3Impl.cc
+@@ -32,6 +32,7 @@
+  * files in the program, then also delete it here.
+  */
+ /* copyright --> */
++#include "a2io.h"
+ #include "MetalinkParserStateV3Impl.h"
+ 
+ #include <cstring>
+@@ -149,7 +150,7 @@ void SizeMetalinkParserState::endElement(MetalinkParserStateMachine* psm,
+   // current metalink specification doesn't require size element.
+   int64_t size;
+   if (util::parseLLIntNoThrow(size, characters) && size >= 0 &&
+-      size <= std::numeric_limits<a2_off_t>::max()) {
++      size <= A2_FILE_SIZE_MAX) {
+     psm->setFileLengthOfEntry(size);
+   }
+ }
+diff --git a/src/MetalinkParserStateV4Impl.cc b/src/MetalinkParserStateV4Impl.cc
+index 4fee5c3..e01776b 100644
+--- a/src/MetalinkParserStateV4Impl.cc
++++ b/src/MetalinkParserStateV4Impl.cc
+@@ -32,6 +32,7 @@
+  * files in the program, then also delete it here.
+  */
+ /* copyright --> */
++#include "a2io.h"
+ #include "MetalinkParserStateV4Impl.h"
+ 
+ #include <cstring>
+@@ -244,7 +245,7 @@ void SizeMetalinkParserStateV4::endElement(MetalinkParserStateMachine* psm,
+ {
+   int64_t size;
+   if (util::parseLLIntNoThrow(size, characters) && size >= 0 &&
+-      size <= std::numeric_limits<a2_off_t>::max()) {
++      size <= A2_FILE_SIZE_MAX) {
+     psm->setFileLengthOfEntry(size);
+   }
+   else {
+diff --git a/src/a2io.h b/src/a2io.h
+index 27ddc51..684f0a4 100644
+--- a/src/a2io.h
++++ b/src/a2io.h
+@@ -40,6 +40,7 @@
+ #include <unistd.h>
+ #include <fcntl.h>
+ #include <cerrno>
++#include <limits>
+ #ifdef HAVE_POLL_H
+ #  include <poll.h>
+ #endif // HAVE_POLL_H
+@@ -187,6 +188,41 @@ extern int ftruncate64(int fd, off64_t length);
+ #  define a2_off_t off_t
+ #endif
+ 
++// The biggest file a download can have.
++#ifndef A2_FILE_SIZE_MAX
++#  define A2_FILE_SIZE_MAX (std::numeric_limits<a2_off_t>::max())
++#endif
++
++// The disk writer's file descriptor calls, so a port can replace them.
++#define a2diskopen(path, flags, mode) a2open(path, flags, mode)
++#define a2read(fd, buf, count) read(fd, buf, count)
++#define a2write(fd, buf, count) write(fd, buf, count)
++#define a2close(fd) close(fd)
++#define a2fsync(fd) fsync(fd)
++
++#ifdef A2_BIG_FILES
++// ESP-IDF: off_t is 32 bits, so its VFS stops files at 2 GiB. The disk writer
++// opens downloads through FatFs directly instead (port/big_file.h), which
++// takes FAT32's full 4 GiB - 1. Everything else opens files as before.
++#  include "big_file.h"
++#  undef a2diskopen
++#  undef a2lseek
++#  undef a2ftruncate
++#  undef a2read
++#  undef a2write
++#  undef a2close
++#  undef a2fsync
++#  undef A2_FILE_SIZE_MAX
++#  define a2diskopen(path, flags, mode) a2big_open(path, flags, mode)
++#  define a2lseek(fd, offset, origin) a2big_lseek(fd, offset, origin)
++#  define a2ftruncate(fd, length) a2big_ftruncate(fd, length)
++#  define a2read(fd, buf, count) a2big_read(fd, buf, count)
++#  define a2write(fd, buf, count) a2big_write(fd, buf, count)
++#  define a2close(fd) a2big_close(fd)
++#  define a2fsync(fd) a2big_fsync(fd)
++#  define A2_FILE_SIZE_MAX a2big_size_max()
++#endif // A2_BIG_FILES
++
+ #define OPEN_MODE S_IRUSR | S_IWUSR | S_IRGRP | S_IWGRP | S_IROTH | S_IWOTH
+ #define DIR_OPEN_MODE S_IRWXU | S_IRWXG | S_IRWXO
+ 
+diff --git a/src/aria2api.cc b/src/aria2api.cc
+index c811398..dcb4ef8 100644
+--- a/src/aria2api.cc
++++ b/src/aria2api.cc
+@@ -344,6 +344,10 @@ int addTorrent(Session* session, A2Gid* gid, const std::string& torrentFile,
+                                     torrentFile);
+   }
+   catch (RecoverableException& e) {
++#  ifdef ESP_PLATFORM
++    // No log file on the board: say why on the serial port.
++    printf("[aria2] addTorrent %s: %s\n", torrentFile.c_str(), e.what());
++#  endif // ESP_PLATFORM
+     A2_LOG_INFO_EX(EX_EXCEPTION_CAUGHT, e);
+     return -1;
+   }
+diff --git a/src/bittorrent_helper.cc b/src/bittorrent_helper.cc
+index d3df0b4..9ce9f7e 100644
+--- a/src/bittorrent_helper.cc
++++ b/src/bittorrent_helper.cc
+@@ -32,6 +32,7 @@
+  * files in the program, then also delete it here.
+  */
+ /* copyright --> */
++#include "a2io.h"
+ #include "bittorrent_helper.h"
+ 
+ #include <cassert>
+@@ -240,7 +241,7 @@ void extractFileEntries(const std::shared_ptr<DownloadContext>& ctx,
+         throw DOWNLOAD_FAILURE_EXCEPTION(fmt(EX_TOO_LARGE_FILE, length));
+       }
+       length += fileLengthData->i();
+-      if (fileLengthData->i() > std::numeric_limits<a2_off_t>::max()) {
++      if (fileLengthData->i() > A2_FILE_SIZE_MAX) {
+         throw DOWNLOAD_FAILURE_EXCEPTION(fmt(EX_TOO_LARGE_FILE, length));
+       }
+       std::string pathKey;
+@@ -314,7 +315,7 @@ void extractFileEntries(const std::shared_ptr<DownloadContext>& ctx,
+           error_code::BITTORRENT_PARSE_ERROR);
+     }
+ 
+-    if (totalLength > std::numeric_limits<a2_off_t>::max()) {
++    if (totalLength > A2_FILE_SIZE_MAX) {
+       throw DOWNLOAD_FAILURE_EXCEPTION(fmt(EX_TOO_LARGE_FILE, totalLength));
+     }
+     // For each uri in urlList, if it ends with '/', then

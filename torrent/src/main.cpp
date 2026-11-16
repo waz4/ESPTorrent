@@ -25,6 +25,8 @@
 #include "power.h"
 #include "web.h"
 
+void big_test();  // big_test.cpp
+
 static constexpr const char *VERSION = "1.0";  // also the git tag, v1.0
 
 static uint32_t tick_ms() { return millis(); }
@@ -77,6 +79,7 @@ static void serial_commands() {
     else if (n == 1 && line[0] == 'f') display::benchmark(10);  // full redraws of what is showing, timed
     else if (n == 1 && line[0] == 'P') tui::key_pwr();          // test: as the PWR key
     else if (n == 1 && line[0] == 'K') tui::key_boot();         // test: as the BOOT key
+    else if (n == 1 && line[0] == 'G') big_test();  // test: files past 2 GiB, a 3 GiB torrent
     else if (n > 1 && line[0] == 'm') engine::add_magnet(line + 1, true, true);
     else if (n > 2 && line[0] == 't' && sscanf(line + 1, "%d,%d", &tap_x, &tap_y) == 2) {
       tap_at = {tap_x, tap_y};

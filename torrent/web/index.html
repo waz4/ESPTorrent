@@ -240,7 +240,7 @@ const color = t => t.choosing ? 'var(--blue)' : COL[t.state];
 function word(t) {
   if (t.choosing && t.state === 'paused') return 'Choose files';
   if (t.checking) return 'Checking files';
-  if (t.state === 'error') return t.error === 9 ? 'SD card full' : t.error === -1 ? 'Lost' : t.error === -2 ? 'File over 2 GB' : 'Error';
+  if (t.state === 'error') return t.error === 9 ? 'SD card full' : t.error === -1 ? 'Lost' : t.error === -2 ? 'File over 4 GB' : 'Error';
   return {metadata:'Getting file list',downloading:'Downloading',waiting:'Waiting',paused:'Paused',seeding:'Seeding',done:'Done'}[t.state];
 }
 const stIcon = t => t.choosing ? 'right' : ({metadata:'magnet',downloading:'down',seeding:'up',done:'check',error:'retry'}[t.state] || 'pause');
@@ -513,6 +513,10 @@ function updDetail() {
   else if (t.state === 'error') main = `<button class="btn warn" data-a="retry">${ic('retry')}Retry</button>`;
   else if (t.state === 'done') main = `<button class="btn green" data-a="seed">${ic('up')}Seed</button>`;
   else main = '';
+  // Still downloading, with seeding on: whether this one seeds when done.
+  const after = !t.checking && !t.choosing && S.settings && S.settings.seed > 0 && ['downloading', 'waiting', 'metadata', 'paused'].includes(t.state) && !complete(t);
+  if (after) main += t.no_seed ? `<button class="btn" data-a="seedafter">${ic('up')}Seed when done</button>`
+                               : `<button class="btn" data-a="noseed">${ic('check')}Don't seed</button>`;
   if (put($('#dh'), `<div class="dname">${esc(t.name)}</div>
     <div class="fig"><div class="big">${p}<small>%</small></div>
       <div class="r">${right}<span class="sub">${t.choosing ? 'Nothing downloaded yet' : `${bytes(t.state === 'done' ? t.total : t.done)} of ${bytes(t.total)}`}</span></div></div>
@@ -672,7 +676,7 @@ function buildAdd() {
       <label class="drop" id="drop">${ic('upload','l')}<div style="margin-top:8px"><b>Choose a file</b> or drop it here</div>
       <div class="sub" style="margin-top:4px">Saved in /torrents on the card</div>
       <input id="f" type="file" accept=".torrent,application/x-bittorrent" class="hidden"></label></div>
-    <p class="note">Next you choose which files to download. Each file must be under 2 GB.</p></div>`;
+    <p class="note">Next you choose which files to download. On a FAT32 card each file must be under 4 GB; exFAT has no limit.</p></div>`;
   const msg = (t, err) => { $('#am').innerHTML = t ? `<div class="msg ${err ? 'err' : ''}">${esc(t)}</div>` : ''; };
   const added = () => { known = new Set(S ? S.list.map(t => t.gid) : []); msg('Added. Waiting for it on the board…'); poll(); };
   $('#fm').onsubmit = async e => {

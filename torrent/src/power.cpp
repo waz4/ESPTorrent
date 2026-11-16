@@ -1,10 +1,10 @@
 #include "power.h"
 
 #include <Arduino.h>
-#include <SD_MMC.h>
 #include <Wire.h>
 #include <esp_sleep.h>
 
+#include "card.h"
 #include "engine.h"
 #include "hal/display.h"
 
@@ -122,13 +122,13 @@ void tick() {
     }
     engine::card_out();  // the web page and screens stop using /sd
     delay(300);          // a web request already reading a file gets to finish
-    SD_MMC.end();
+    card::unmount();
     card_ejected = true;
     want = Action::None;
     Serial.println("[power] card ejected: safe to take out");
     return;
   }
-  SD_MMC.end();
+  card::unmount();
   Serial.flush();
   if (want == Action::Off && axp) {
     Serial.println("[power] off");

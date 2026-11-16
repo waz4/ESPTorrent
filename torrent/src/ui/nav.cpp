@@ -298,7 +298,7 @@ static void handle(const engine::Note &n) {
       if (notice_gid == n.old_gid) notice_gid = n.gid;
       break;
     case Event::AddFailed:
-      add_error = "Could not add it. Each file must be under 2 GB.";
+      add_error = "Could not add it. On a FAT32 card each file must be under 4 GB; exFAT has no limit.";
       if (active == Screen::Add) rebuild();
       break;
     case Event::MetaFailed:
@@ -307,7 +307,7 @@ static void handle(const engine::Note &n) {
         meta_wait.clear();
         wake();
         engine::remove(n.gid, false);
-        add_error = "A file in it is over 2 GB, too big for the card.";
+        add_error = "A file in it is over 4 GB, too big for a FAT32 card. Format the card as exFAT for bigger files.";
         show(Screen::Add);
       }
       break;
@@ -333,6 +333,9 @@ void tick() {
     polled = millis();
     const uint32_t seq = snap.seq;
     engine::snapshot(snap);
+    // Notes go out before the snapshot that shows them: one that came after the
+    // first read (a seeded torrent's new GID) applies before this snapshot does.
+    while (engine::poll(n)) handle(n);
     if (snap.seq != seq && !queued && update_fn && !update_fn()) rebuild();
   }
   struct tm t;

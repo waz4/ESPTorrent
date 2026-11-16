@@ -1,0 +1,12 @@
+{
+  "name": "fatfs_exfat",
+  "version": "5.5.5",
+  "description": "ESP-IDF v5.5.5 FatFs + SD card VFS, rebuilt with exFAT on. Its objects are linked directly (not archived) so they replace the framework's prebuilt libfatfs.a.",
+  "license": "BSD-1-Clause AND Apache-2.0",
+  "build": {
+    "srcDir": ".",
+    "includeDir": ".",
+    "flags": ["-Wno-unused-variable", "-Wno-unused-function"],
+    "libArchive": false
+  }
+}

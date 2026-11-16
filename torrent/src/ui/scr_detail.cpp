@@ -4,6 +4,7 @@
 #include <stdio.h>
 #include <time.h>
 
+#include "../settings.h"
 #include "ui.h"
 
 namespace tui {
@@ -235,17 +236,24 @@ static void sheet_stop(int) {
   engine::stop_seeding(gid);
   sheet_close(0);
 }
+static void sheet_seed_after(int on) {
+  engine::seed_when_done(gid, on);
+  sheet_close(0);
+}
 
 void remove_sheet() {
   engine::Torrent t;
   if (!torrent(t)) return;
   const bool stop = t.state == engine::State::Seeding || paused_complete(t);
+  // Still downloading: whether it seeds once it has everything.
+  const bool after = !stop && !t.checking && t.state != engine::State::Done && t.state != engine::State::Error &&
+                     settings::SEED_RATIOS[settings::v.seed] > 0;
   sheet_root = clear(lv_screen_active(), 0, 0, W, H);
   lv_obj_add_flag(sheet_root, LV_OBJ_FLAG_CLICKABLE);
   lv_obj_set_style_bg_color(sheet_root, c(0), 0);
   lv_obj_set_style_bg_opa(sheet_root, 184, 0);  // 72%
   lv_obj_add_event_cb(sheet_root, [](lv_event_t *) { sheet_close(0); }, LV_EVENT_CLICKED, nullptr);
-  const int sh = 264 + (stop ? 62 : 0), top = H - 12 - sh, iw = W - 24 - 32;
+  const int sh = 264 + (stop || after ? 62 : 0), top = H - 12 - sh, iw = W - 24 - 32;
   lv_obj_t *sheet = box(sheet_root, 12, top, W - 24, sh, 24, theme::surface2);
   lv_obj_add_flag(sheet, LV_OBJ_FLAG_CLICKABLE);
   text(sheet, "Manage", &inter_17_600, theme::text, 16, 20);
@@ -258,6 +266,14 @@ void remove_sheet() {
     lv_obj_t *st = button(sheet, 16, y, iw, 52, "Stop seeding, keep it as Done", &ticon_check_20, theme::text,
                           Style::Plain, sheet_stop);
     lv_obj_set_style_bg_color(st, c(theme::selected), 0);
+    y += 62;
+  }
+  if (after) {
+    lv_obj_t *sa = t.no_seed ? button(sheet, 16, y, iw, 52, "Seed it when done", &ticon_up_20, 0x5FD38D, Style::Plain,
+                                      sheet_seed_after, 1)
+                             : button(sheet, 16, y, iw, 52, "Don't seed it when done", &ticon_check_20, theme::text,
+                                      Style::Plain, sheet_seed_after, 0);
+    lv_obj_set_style_bg_color(sa, c(theme::selected), 0);
     y += 62;
   }
   lv_obj_t *keep = button(sheet, 16, y, iw, 52, "Remove, keep files", nullptr, theme::text, Style::Plain, sheet_remove, 0);

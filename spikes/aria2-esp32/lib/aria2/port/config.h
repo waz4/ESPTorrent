@@ -71,8 +71,11 @@
 // The SD card's FAT filesystem (ESP-IDF FatFs), via patches/0003:
 // rename() does not replace an existing file, and " * : < > ? \ | are not
 // allowed in names (escaped as %XX, as aria2 does on Windows).
-// off_t is 32 bits, so aria2 itself refuses a torrent with a single file of
-// 2 GiB or more when it is added ("Too large file size"); a torrent of many
-// smaller files can be any size.
+// off_t is 32 bits, which would stop files at 2 GiB: with A2_BIG_FILES
+// (patches/0005, big_file.cc) the disk writer goes to FatFs directly, so a file
+// can be 4 GiB - 1 (FAT32's limit). aria2 refuses a torrent with a bigger file
+// when it is added ("Too large file size"); a torrent of many smaller files can
+// be any size.
+#define A2_BIG_FILES 1
 #define A2_RENAME_NO_REPLACE 1
 #define A2_FAT_PATHS 1

@@ -8,6 +8,7 @@
 #include <esp_http_server.h>
 #include <esp_sntp.h>
 
+#include <fcntl.h>
 #include <sys/stat.h>
 
 #include <algorithm>
@@ -16,6 +17,7 @@
 #include <string>
 #include <vector>
 
+#include "../../spikes/aria2-esp32/lib/aria2/port/big_file.h"
 #include "auth.h"
 #include "engine.h"
 #include "hal/rtc.h"
@@ -158,7 +160,7 @@ static esp_err_t api_state(httpd_req_t *r) {
   engine::snapshot(s);
   std::string o;
   o.reserve(256 + s.list.size() * 320);
-  char b[200];
+  char b[320];
   snprintf(b, sizeof b,
            "{\"down\":%d,\"up\":%d,\"sd\":%s,\"ram\":%s,\"sd_total\":%llu,\"sd_free\":%llu,\"seq\":%lu,\"list\":[",
            s.down, s.up, s.sd ? "true" : "false", s.ram ? "true" : "false", (unsigned long long)s.sd_total,
@@ -173,10 +175,10 @@ static esp_err_t api_state(httpd_req_t *r) {
     json_str(o, t.name);
     snprintf(b, sizeof b,
              ",\"state\":\"%s\",\"total\":%lld,\"done\":%lld,\"uploaded\":%lld,\"down\":%d,\"up\":%d,\"peers\":%d,"
-             "\"files\":%d,\"picked\":%d,\"error\":%d,\"finished\":%lu,\"ratio\":%.2f,\"choosing\":%s,\"checking\":%s}",
+             "\"files\":%d,\"picked\":%d,\"error\":%d,\"finished\":%lu,\"ratio\":%.2f,\"choosing\":%s,\"checking\":%s,\"no_seed\":%s}",
              state_name(t.state), (long long)t.total, (long long)t.done, (long long)t.uploaded, t.down, t.up, t.peers,
              t.files, t.picked, t.error, (unsigned long)t.finished, t.seed_ratio, t.choosing ? "true" : "false",
-             t.checking ? "true" : "false");
+             t.checking ? "true" : "false", t.no_seed ? "true" : "false");
     o += b;
   }
   const settings::Values &v = settings::v;
@@ -258,7 +260,10 @@ static esp_err_t api_browse(httpd_req_t *r, const std::string &query) {
     struct stat st;
     if (stat((dir + "/" + it.name).c_str(), &st) == 0) {
       it.folder = S_ISDIR(st.st_mode);
-      if (!it.folder) it.size = (long long)(unsigned long)st.st_size;  // off_t is 32-bit: files are under 2 GB
+      if (!it.folder) {  // off_t is 32-bit: FatFs has the true size (exFAT goes past 4 GB)
+        const int64_t big = a2big_size((dir + "/" + it.name).c_str());
+        it.size = big >= 0 ? big : (long long)(unsigned long)st.st_size;
+      }
     }
   }
   std::sort(items.begin(), items.end(), [](const Item &a, const Item &b) {
@@ -331,9 +336,10 @@ static void disposition(std::string &o, const std::string &raw) {
 
 static void send_task(void *arg) {
   Send *s = (Send *)arg;
-  FILE *f = fopen(s->path.c_str(), "rb");
+  // Through FatFs directly: the VFS's 32-bit off_t cannot seek past 2 GB.
+  const int f = a2big_open(s->path.c_str(), O_RDONLY, 0);
   char *buf = (char *)heap_caps_malloc(SEND_CHUNK, MALLOC_CAP_SPIRAM);
-  bool ok = f && buf && (s->from == 0 || fseek(f, (long)s->from, SEEK_SET) == 0);
+  bool ok = f >= 0 && buf && (s->from == 0 || a2big_lseek(f, s->from, SEEK_SET) == s->from);
   std::string h;
   char line[160];
   if (ok) {
@@ -355,12 +361,12 @@ static void send_task(void *arg) {
   long long left = s->to - s->from + 1;
   while (ok && sent && left > 0) {
     const size_t want = left < (long long)SEND_CHUNK ? (size_t)left : SEND_CHUNK;
-    const size_t got = fread(buf, 1, want, f);
-    if (!got) break;
+    const ssize_t got = a2big_read(f, buf, want);
+    if (got <= 0) break;
     sent = send_all(s->req, buf, got);
     left -= got;
   }
-  if (f) fclose(f);
+  if (f >= 0) a2big_close(f);
   heap_caps_free(buf);
   // Cut short (the phone stopped it, or a read failed): close the connection, as
   // the length already sent no longer holds.
@@ -380,7 +386,8 @@ static esp_err_t api_download(httpd_req_t *r, const std::string &query) {
   struct stat st;
   if (path.empty() || stat(path.c_str(), &st) != 0 || !S_ISREG(st.st_mode))
     return fail(r, "404 Not Found", "That file is not on the card.");
-  const long long size = (long long)(unsigned long)st.st_size;
+  const int64_t big = a2big_size(path.c_str());
+  const long long size = big >= 0 ? big : (long long)(unsigned long)st.st_size;
   long long from = 0, to = size - 1;
   bool partial = false;
   char range[48];
@@ -419,6 +426,8 @@ static esp_err_t api_act(httpd_req_t *r, const std::string &form) {
   else if (what == "retry") engine::retry(gid);
   else if (what == "stop") engine::stop_seeding(gid);
   else if (what == "seed") engine::seed(gid);
+  else if (what == "noseed") engine::seed_when_done(gid, false);
+  else if (what == "seedafter") engine::seed_when_done(gid, true);
   else if (what == "skip") engine::skip_picking(gid);
   else if (what == "remove") engine::remove(gid, false);
   else if (what == "delete") engine::remove(gid, true);

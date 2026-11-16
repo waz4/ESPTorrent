@@ -1,7 +1,8 @@
 #include "engine.h"
 
 #include <Arduino.h>
-#include <SD_MMC.h>
+#include "card.h"
+#include "../../spikes/aria2-esp32/lib/aria2/port/big_file.h"
 #ifdef RAM_DISK
 #include "../../spikes/aria2-esp32/src/ramfs.h"
 #else
@@ -46,6 +47,7 @@ struct Entry {
   int files = -1, picked = -1;  // cached counts, -1 to read again
   int fail = 0;             // set: failed for good, shown as this error (TOO_BIG)
   bool checking = false;    // seeded again: until aria2 has checked the files
+  bool no_seed = false;     // stop it as Done once downloaded, whatever the seeding setting
 };
 
 static aria2::Session *session = nullptr;
@@ -72,7 +74,7 @@ static void save_list() {
   // Oldest first, so a reload can push each to the front.
   for (auto it = entries.rbegin(); it != entries.rend(); ++it) {
     const Entry &e = *it;
-    fprintf(f, "%s\t%d\t%lu\t%lld\t%s\t%s\t%s\n", e.gid.c_str(), (e.done ? 1 : 0) | (e.meta ? 2 : 0) | (e.fail == TOO_BIG ? 4 : 0),
+    fprintf(f, "%s\t%d\t%lu\t%lld\t%s\t%s\t%s\n", e.gid.c_str(), (e.done ? 1 : 0) | (e.meta ? 2 : 0) | (e.fail == TOO_BIG ? 4 : 0) | (e.checking ? 8 : 0) | (e.no_seed ? 16 : 0),
             (unsigned long)e.finished, (long long)e.total, clean(e.name).c_str(), clean(e.path).c_str(),
             clean(e.source).c_str());
   }
@@ -102,8 +104,10 @@ static void load_list() {
     e.done = flags & 1;
     e.meta = flags & 2;
     if (flags & 4) e.fail = TOO_BIG;
-    e.told = e.done || e.finished;  // finished once: seeding it again is no news
+    e.checking = flags & 8;
+    e.no_seed = flags & 16;
     e.finished = strtoul(p[2].c_str(), nullptr, 10);
+    e.told = e.done || e.finished;  // finished once: seeding it again is no news
     e.total = atoll(p[3].c_str());
     e.name = p[4];
     e.path = p[5];
@@ -169,7 +173,7 @@ struct FilesReq {
 };
 
 enum class Kind : uint8_t {
-  Magnet, Torrent, Pause, Resume, Retry, StopSeeding, Remove, Select, Skip, Files, Limits, Seeding, Running, Seed
+  Magnet, Torrent, Pause, Resume, Retry, StopSeeding, Remove, Select, Skip, Files, Limits, Seeding, Running, Seed, SeedAfter
 };
 
 struct Cmd {
@@ -220,6 +224,7 @@ void pause(const std::string &gid) { Cmd c{Kind::Pause}; c.gid = gid; post(c); }
 void resume(const std::string &gid) { Cmd c{Kind::Resume}; c.gid = gid; post(c); }
 void retry(const std::string &gid) { Cmd c{Kind::Retry}; c.gid = gid; post(c); }
 void stop_seeding(const std::string &gid) { Cmd c{Kind::StopSeeding}; c.gid = gid; post(c); }
+void seed_when_done(const std::string &gid, bool on) { Cmd c{Kind::SeedAfter}; c.gid = gid; c.flag = on; post(c); }
 void seed(const std::string &gid) { Cmd c{Kind::Seed}; c.gid = gid; post(c); }
 void remove(const std::string &gid, bool del) {
   Cmd c{Kind::Remove};
@@ -253,7 +258,7 @@ bool files(const std::string &gid, std::vector<File> &out) {
 // ---- Work that waits on aria2 (aria2 task) -----------------------------------
 
 struct Later {
-  enum { Reselect, DeleteWhenGone } what;
+  enum { Reselect, DeleteWhenGone, SeedWhenGone } what;
   std::string gid, arg;
   bool start = false;
   uint32_t since = millis();
@@ -304,6 +309,8 @@ static std::string csv(const std::vector<int> &v) {
   return s;
 }
 
+static void seed_again(Entry &e);
+
 static void run_later() {
   for (size_t i = 0; i < later.size();) {
     Later &l = later[i];
@@ -320,6 +327,13 @@ static void run_later() {
       }
     } else if (!found || s == aria2::DOWNLOAD_REMOVED || s == aria2::DOWNLOAD_COMPLETE || s == aria2::DOWNLOAD_ERROR ||
                millis() - l.since > 15000) {
+      if (l.what == Later::SeedWhenGone) {
+        const std::string g = l.gid;
+        later.erase(later.begin() + i);  // before seed_again, which can't add to it but may save
+        if (Entry *e = entry(g))
+          if (e->done) seed_again(*e);
+        continue;
+      }
       delete_files(l.arg);
       finished = true;
     }
@@ -388,6 +402,42 @@ static bool add_one(const std::string &source, bool pick, aria2::A2Gid &gid, con
   return rv == 0;
 }
 
+// Where to add a torrent back from: for a magnet, the file list aria2 kept as
+// <info hash>.torrent (bt-save-metadata), so no waiting for peers to send it.
+static std::string add_back_source(const Entry &e) {
+  const std::string &src = e.source;
+  if (src.rfind("magnet:", 0) != 0) return src;
+  const size_t h = src.find("btih:");
+  if (h == std::string::npos || src.size() < h + 5 + 40) return src;
+  std::string hash = src.substr(h + 5, 40);
+  for (char &ch : hash) ch = tolower((unsigned char)ch);
+  const std::string saved = std::string(download_dir()) + "/" + hash + ".torrent";
+  struct stat st;
+  return stat(saved.c_str(), &st) == 0 ? saved : src;
+}
+
+// Seeding again: the files are there but aria2 no longer knows how much of them
+// it has. Hash them all (bt-seed-unverified, on for everything else, would skip it).
+static const aria2::KeyVals CHECK = {{"check-integrity", "true"}, {"bt-seed-unverified", "false"}};
+
+// A Done torrent back into aria2, its files checked before it seeds.
+static void seed_again(Entry &e) {
+  const std::string src = add_back_source(e);
+  aria2::A2Gid gid;
+  // Its GID again, if aria2 has forgotten it (after a restart); a new one if not.
+  if (!add_one(src, false, gid, e.gid, CHECK) && !add_one(src, false, gid, "", CHECK)) return;
+  const std::string old = e.gid;
+  e.gid = aria2::gidToHex(gid);
+  e.done = false;
+  e.told = true;
+  e.checking = true;
+  e.meta = src.rfind("magnet:", 0) == 0;
+  e.pick = false;
+  e.files = e.picked = -1;
+  save_list();
+  if (e.gid != old) note(Event::Moved, e.gid, old);
+}
+
 static void carry_out(Cmd &c) {
   Entry *e = c.gid.empty() ? nullptr : entry(c.gid);
   const aria2::A2Gid g = c.gid.empty() ? 0 : gid_of(c.gid);
@@ -434,9 +484,12 @@ static void carry_out(Cmd &c) {
       if (!e) break;
       aria2::removeDownload(session, g, true);
       aria2::A2Gid gid;
-      if (add_one(e->source, false, gid)) {
+      const std::string src = add_back_source(*e);
+      if (add_one(src, false, gid, "", e->checking ? CHECK : aria2::KeyVals{})) {
+        const std::string old = e->gid;
         e->gid = aria2::gidToHex(gid);
-        e->meta = e->source.rfind("magnet:", 0) == 0;
+        e->meta = src.rfind("magnet:", 0) == 0;
+        note(Event::Moved, e->gid, old);
         e->pick = false;
         save_list();
       }
@@ -447,43 +500,33 @@ static void carry_out(Cmd &c) {
       aria2::removeDownload(session, g);
       e->done = true;
       e->told = true;
-      e->finished = time(nullptr);
+      if (!e->finished) e->finished = time(nullptr);  // seeded again: it finished back then
+      save_list();
+      break;
+    case Kind::SeedAfter:
+      if (!e || e->no_seed == !c.flag) break;
+      e->no_seed = !c.flag;
       save_list();
       break;
     case Kind::Seed: {
       if (!e) break;
+      if (e->no_seed) {  // asked for now
+        e->no_seed = false;
+        save_list();
+      }
       if (!e->done) {  // paused (or seeding already)
         aria2::unpauseDownload(session, g);
         break;
       }
-      // aria2 kept the file list of a magnet as <info hash>.torrent (bt-save-metadata):
-      // no waiting for peers to send it again.
-      std::string src = e->source;
-      if (src.rfind("magnet:", 0) == 0) {
-        const size_t h = src.find("btih:");
-        if (h != std::string::npos && src.size() >= h + 5 + 40) {
-          std::string hash = src.substr(h + 5, 40);
-          for (char &ch : hash) ch = tolower((unsigned char)ch);
-          const std::string saved = std::string(download_dir()) + "/" + hash + ".torrent";
-          struct stat st;
-          if (stat(saved.c_str(), &st) == 0) src = saved;
-        }
+      bool found;
+      const auto st = status_of(e->gid, found);
+      if (found && (st == aria2::DOWNLOAD_ACTIVE || st == aria2::DOWNLOAD_WAITING || st == aria2::DOWNLOAD_PAUSED)) {
+        // Stop seeding a moment ago: aria2 is still letting it go, and takes no
+        // second copy of a torrent meanwhile.
+        later.push_back({Later::SeedWhenGone, e->gid});
+        break;
       }
-      // The files are there but aria2 no longer knows how much of them it has.
-      const aria2::KeyVals check = {{"check-integrity", "true"}};
-      aria2::A2Gid gid;
-      // Its GID again, if aria2 has forgotten it (after a restart); a new one if not.
-      if (!add_one(src, false, gid, e->gid, check) && !add_one(src, false, gid, "", check)) break;
-      const std::string old = e->gid;
-      e->gid = aria2::gidToHex(gid);
-      e->done = false;
-      e->told = true;
-      e->checking = true;
-      e->meta = src.rfind("magnet:", 0) == 0;
-      e->pick = false;
-      e->files = e->picked = -1;
-      save_list();
-      if (e->gid != old) note(Event::Moved, e->gid, old);
+      seed_again(*e);
       break;
     }
     case Kind::Remove: {
@@ -585,7 +628,7 @@ static void handle(const Ev &v) {
     aria2::deleteDownloadHandle(dh);
     if (follow.empty()) {
       // The file list came but aria2 would not make the download: on ESP-IDF
-      // off_t is 32-bit, so it refuses any file of 2 GiB or more.
+      // FAT32 takes no file of 4 GiB or more, so it refuses those.
       e->meta = false;
       e->pick = false;
       e->fail = TOO_BIG;
@@ -613,12 +656,21 @@ static void handle(const Ev &v) {
     return;
   }
   if ((v.ev == aria2::EVENT_ON_BT_DOWNLOAD_COMPLETE || v.ev == aria2::EVENT_ON_DOWNLOAD_COMPLETE) && !e->meta) {
+    if (e->checking) {  // checked, and seeding
+      e->checking = false;
+      save_list();
+    }
     if (!e->told) {
       e->told = true;
       e->finished = time(nullptr);
       note(Event::Finished, e->gid);
     }
     if (v.ev == aria2::EVENT_ON_DOWNLOAD_COMPLETE) {  // seeding over too
+      e->done = true;
+      save_list();
+    } else if (e->no_seed) {  // downloaded, and not to be seeded
+      Serial.printf("[engine] %s: downloaded, not seeding it\n", hex.c_str());
+      aria2::removeDownload(session, v.gid);
       e->done = true;
       save_list();
     }
@@ -632,8 +684,8 @@ static void publish() {
   Snapshot s;
   if (sd && (sd_at == 0 || millis() - sd_at > 30000)) {
     sd_at = millis();
-    sd_total = ram ? ramfs::bytes_cap() : SD_MMC.totalBytes();
-    sd_free = sd_total - (ram ? ramfs::bytes_used() : SD_MMC.usedBytes());
+    sd_total = ram ? ramfs::bytes_cap() : card::total();
+    sd_free = sd_total - (ram ? ramfs::bytes_used() : card::used());
   }
   s.sd = sd;
   s.ram = ram;
@@ -648,6 +700,7 @@ static void publish() {
     t.gid = e.gid;
     t.name = e.name;
     t.total = e.total;
+    t.no_seed = e.no_seed;
     if (e.fail) {
       t.state = State::Error;
       t.error = e.fail;
@@ -682,9 +735,16 @@ static void publish() {
         case aria2::DOWNLOAD_ACTIVE:
           t.state = e.meta ? State::Metadata : (t.total > 0 && t.done == t.total ? State::Seeding : State::Downloading);
           if (e.checking && t.state != State::Metadata) {
-            // Checked once it seeds, or once it has something to download.
-            if (t.state == State::Seeding || t.down > 0) e.checking = false;
-            else t.checking = true;
+            // Until aria2 says it is seeding (handle()) or it downloads what the
+            // check found missing. Not by the figures: with a .aria2 progress file
+            // left by a stop, it counts every piece as there while it checks them.
+            if (t.down > 0) {
+              e.checking = false;
+              changed = true;
+            } else {
+              t.checking = true;
+              t.state = State::Downloading;  // not seeding yet: no uploads until checked
+            }
           }
           break;
         case aria2::DOWNLOAD_WAITING: t.state = State::Waiting; break;
@@ -712,7 +772,10 @@ static void publish() {
       t.error = -1;  // aria2 no longer knows it
     }
     t.choosing = e.choosing;
-    if (t.state != State::Downloading && t.state != State::Metadata && t.state != State::Seeding) e.checking = false;
+    if (e.checking && t.state == State::Done) {
+      e.checking = false;
+      changed = true;
+    }
     s.downloads += t.done;
     s.list.push_back(std::move(t));
   }
@@ -736,9 +799,13 @@ static void bring_back() {
     status_of(e.gid, found);
     if (found) continue;
     aria2::A2Gid gid;
-    if (add_one(e.source, false, gid, e.gid)) {
+    // Seeding again and not checked yet: from the saved file list, checked.
+    // From the saved file list when there is one (aria2's session keeps no
+    // seeding torrents: they come back this way); checked if seeding again.
+    const std::string src = add_back_source(e);
+    if (add_one(src, false, gid, e.gid, e.checking ? CHECK : aria2::KeyVals{})) {
       e.gid = aria2::gidToHex(gid);
-      e.meta = e.source.rfind("magnet:", 0) == 0;
+      e.meta = src.rfind("magnet:", 0) == 0;
       e.pick = false;
       changed = true;
     }
@@ -841,9 +908,8 @@ static void task(void *) {
 }
 
 void begin() {
-  SD_MMC.setPins(SDMMC_CLK, SDMMC_CMD, SDMMC_DATA);
 #ifdef RAM_DISK
-  if (!SD_MMC.begin("/sd", true) && ramfs::begin("/sd", RAM_DISK)) {
+  if (!card::mount("/sd") && ramfs::begin("/sd", RAM_DISK)) {
     sd = ram = true;
     mkdir("/sd", 0777);
     mkdir(DL, 0777);
@@ -852,13 +918,16 @@ void begin() {
     Serial.printf("[engine] no SD card: a %u KB RAM disk instead\n", (unsigned)(RAM_DISK >> 10));
   } else
 #endif
-  if (sd || SD_MMC.begin("/sd", true)) {
+  if (sd || card::mount("/sd")) {
     sd = true;
     mkdir(DL, 0777);
     mkdir(TORRENTS, 0777);
     mkdir(HOME, 0777);
-    Serial.printf("[engine] SD card: %llu MB, %llu MB free\n", SD_MMC.totalBytes() >> 20,
-                  (SD_MMC.totalBytes() - SD_MMC.usedBytes()) >> 20);
+    Serial.printf("[engine] SD card: %llu MB, %llu MB free\n", card::total() >> 20,
+                  (card::total() - card::used()) >> 20);
+    // Downloads through FatFs itself, not the 32-bit VFS (big_file.h): files up
+    // to 4 GiB - 1 on FAT32, and any size on exFAT.
+    if (!a2big_mount("/sd", card::drive())) Serial.println("[engine] FatFs drive not found: files stop at 2 GB");
     load_list();
   } else {
     Serial.println("[engine] no SD card");

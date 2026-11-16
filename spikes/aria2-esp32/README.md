@@ -48,6 +48,21 @@ Python has pyserial):
   file). And `" * : < > ? \ |`, which FAT refuses in names, are escaped as
   `%XX`, as aria2 does on Windows: "Film: Part 1" is written as
   "Film%3A Part 1".
+- `lib/aria2/patches/0004-*.patch`: `run(RUN_ONCE)` returns after every
+  pass. It kept looping while a command asked to run again at once, so a
+  re-seed's integrity check (one piece per pass) held the caller's task for the
+  whole check: no snapshots, no commands, for minutes.
+- `lib/aria2/patches/0005-*.patch` + `port/big_file.cc`, switched on in
+  `port/config.h` (`A2_BIG_FILES`): files up to 4 GiB - 1 on FAT32 (its own
+  limit), and any size on exFAT with `lib/fatfs_exfat`.
+  ESP-IDF's `off_t` is 32 bits, so its VFS (`open`, `lseek`, `stat`) stops a
+  file at 2 GiB. The disk writer now opens, seeks, reads, writes, truncates and
+  syncs downloads through FatFs directly (`f_open`, `f_lseek`, ... with 64-bit
+  offsets), for paths under the prefix the app gives `a2big_mount()` ("/sd" on
+  drive "0:"); everything else, and the RAM-disk build, opens files as before.
+  `File::size()` asks FatFs too, and the "Too large file size" checks compare
+  with `a2big_size_max()` (4 GiB - 1 on FAT32, none on exFAT) instead of `off_t`'s maximum.
+  `addTorrent` also prints why aria2 refused a torrent on the serial port.
 - `tools/gen_library_json.py`: the 354-file source list from upstream's
   `src/Makefile.am`.
 - `src/psram_new.cpp`: every C++ `new` goes to PSRAM. Without it aria2's many
@@ -100,12 +115,20 @@ the board and checks, all passing:
   session file is replaced on every save and no temporary file is left.
 - A torrent named `a:b?c` holding `x*y|z.txt` is written as
   `a%3Ab%3Fc/x%2Ay%7Cz.txt`.
-- **Limit: one file can be 2 GiB - 1 at most**, because `off_t` is 32 bits on
-  ESP-IDF (FAT32's own limit is 4 GiB). aria2 checks this itself when a
-  torrent is added: a 2.5 GiB single-file torrent is refused ("Too large file
-  size", `addTorrent` returns -1; for a magnet, the follow-up download after
-  the file list fails the same way), while a 3 GiB torrent of two 1.5 GiB
-  files is taken. Lifting it would mean bypassing ESP-IDF's VFS for files.
+- **Limit: one file can be 2 GiB - 1 at most** through ESP-IDF's VFS,
+  because `off_t` is 32 bits (FAT32's own limit is 4 GiB - 1). aria2 checks
+  this itself when a torrent is added: a 2.5 GiB single-file torrent is
+  refused ("Too large file size", `addTorrent` returns -1; for a magnet, the
+  follow-up download after the file list fails the same way), while a 3 GiB
+  torrent of two 1.5 GiB files is taken. Patch 0005 lifts it to 4 GiB - 1 on
+  the SD card by bypassing the VFS (above); the ESPTorrent app's serial `G`
+  test writes and reads back 4 KB at 2 GiB + 123 and at 3.5 GiB, and sees a
+  3 GiB file taken and a 5 GiB one refused. Past 4 GiB needs exFAT, which the
+  framework's prebuilt FatFs has switched off (`FF_FS_EXFAT 0`), so
+  `lib/fatfs_exfat` rebuilds ESP-IDF v5.5.5's FatFs with it on (see its
+  README); the ESPTorrent app mounts the card with it (`torrent/src/card.cpp`).
+  On an exFAT card `G` also writes and reads back at 5 GiB, and a 5 GiB
+  torrent is taken.
 
 UTF-8 names and 255-character long names work (the core is built with FatFs
 LFN and the UTF-8 API).

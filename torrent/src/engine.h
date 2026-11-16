@@ -42,6 +42,7 @@ struct Torrent {
   float seed_ratio = 0;   // where seeding stops, 0 for never
   bool choosing = false;  // added paused, waiting for the file picker
   bool checking = false;  // seeding again: aria2 is checking the files on the card first
+  bool no_seed = false;   // stops as Done once downloaded, instead of seeding
 };
 
 struct Snapshot {
@@ -87,6 +88,8 @@ void pause(const std::string &gid);
 void resume(const std::string &gid);
 void retry(const std::string &gid);
 void stop_seeding(const std::string &gid);
+// Whether this torrent seeds once downloaded (when seeding is on in the settings).
+void seed_when_done(const std::string &gid, bool on);
 // Seeds again: a paused torrent is resumed; a Done one is added back from its
 // source, and aria2 checks the files on the card before seeding them. Its GID
 // can change (a Moved note says so).
@@ -107,7 +110,7 @@ void set_running(int n);
 
 // What happened, for the screens (polled from loop()).
 enum class Event : uint8_t { None, Added, FileList, Finished, AddFailed, MetaFailed, Moved };
-// Torrent::error for a torrent with a file of 2 GiB or more (32-bit off_t).
+// Torrent::error for a torrent with a file of 4 GiB or more (FAT32's limit).
 constexpr int TOO_BIG = -2;
 struct Note {
   Event event = Event::None;

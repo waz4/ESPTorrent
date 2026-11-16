@@ -1,0 +1,18 @@
+diff --git a/src/DownloadEngine.cc b/src/DownloadEngine.cc
+index 8f392d1..7772987 100644
+--- a/src/DownloadEngine.cc
++++ b/src/DownloadEngine.cc
+@@ -176,7 +176,12 @@ int DownloadEngine::run(bool oneshot)
+     }
+     executeCommand(routineCommands_, Command::STATUS_ALL);
+     afterEachIteration();
+-    if (!noWait_ && oneshot) {
++    // RUN_ONCE: back to the caller after every pass. A command that wants to
++    // run again at once (the integrity check, after each piece) used to keep
++    // this loop going until it was done: minutes for a large torrent, with the
++    // embedder's own work stopped. noWait_ stays set, so the next call does not
++    // wait for sockets.
++    if (oneshot) {
+       return 1;
+     }
+   }
