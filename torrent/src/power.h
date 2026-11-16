@@ -11,9 +11,12 @@ namespace power {
 void begin();  // after board::begin() (the I2C bus)
 void tick();   // from loop(): carries out a restart or power-off once the engine has stopped
 
-enum class Action { None, Restart, Off };
+// Eject: stops the engine and unmounts the card, and the board stays on; the
+// card can come out once pending() is back to None and ejected() is true.
+enum class Action { None, Restart, Off, Eject };
 void request(Action a);
 Action pending();
+bool ejected();
 
 struct Battery {
   bool present = false, usb = false, charging = false;

@@ -67,6 +67,9 @@ bool sd_ok();
 // files and stops aria2 (a few seconds at most). stopped() says when it is safe.
 void stop();
 bool stopped();
+// After stop(), before the card is unmounted (power.cpp's eject): from now on
+// there is no card, and the snapshot says so. Putting one back needs a restart.
+void card_out();
 const char *download_dir();  // "/sd/downloads"
 const char *torrent_dir();   // "/sd/torrents", where .torrent files are listed from
 

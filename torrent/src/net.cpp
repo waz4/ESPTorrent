@@ -87,7 +87,8 @@ void begin() {
   WiFi.setAutoReconnect(true);
   if (configured()) {
     join(want_ssid, want_pass);
-    Serial.printf("[net] joining %s\n", want_ssid.c_str());
+    Serial.printf("[net] joining %s (%s)\n", want_ssid.c_str(),
+                  prefs.isKey("ssid") ? "saved on the board" : "secrets.h");
   } else {
     Serial.println("[net] no network set up: Settings > Web page > Wi-Fi");
   }
@@ -217,7 +218,18 @@ void tick() {
   }
   if (ev_down) {
     ev_down = false;
-    if (name[0]) Serial.printf("[net] lost %s (reason %u)\n", name, down_reason);
+    if (name[0]) {
+      Serial.printf("[net] lost %s (reason %u)\n", name, down_reason);
+    } else {
+      // A join that did not work: 201 network not seen, 15/204 wrong password, 205 refused.
+      static uint8_t last = 0;
+      static uint32_t last_at = 0;
+      if (down_reason != last || now - last_at > 30000) {
+        Serial.printf("[net] could not join (reason %u)\n", down_reason);
+        last = down_reason;
+        last_at = now;
+      }
+    }
     name[0] = 0;
     // A wrong password shows as these; a missing network just times out.
     const uint8_t r = down_reason;

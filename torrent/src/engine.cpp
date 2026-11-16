@@ -187,6 +187,16 @@ static volatile bool stop_wanted = false, halted = false, running = false;
 void stop() { stop_wanted = true; }
 bool stopped() { return !running || halted; }
 
+void card_out() {
+  std::lock_guard<std::mutex> g(lock);
+  sd = false;
+  shared.sd = false;
+  shared.list.clear();
+  shared.down = shared.up = 0;
+  shared.sd_total = shared.sd_free = shared.downloads = 0;
+  shared.seq++;
+}
+
 static void post(Cmd c) {
   std::lock_guard<std::mutex> g(lock);
   cmds.push_back(std::move(c));

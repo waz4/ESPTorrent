@@ -17,7 +17,7 @@ static constexpr uint32_t WAIT_MAX = 9000;  // the engine gets this long to stop
 static bool axp = false;
 static Action want = Action::None;
 static uint32_t asked = 0;
-static bool stopping = false;
+static bool stopping = false, card_ejected = false;
 
 static int rd(uint8_t reg) {
   Wire.beginTransmission(AXP);
@@ -42,13 +42,15 @@ void begin() {
 
 void request(Action a) {
   if (want != Action::None || a == Action::None) return;
+  if (a == Action::Eject && card_ejected) return;
   want = a;
   asked = millis();
   stopping = false;
-  Serial.printf("[power] %s requested\n", a == Action::Off ? "power-off" : "restart");
+  Serial.printf("[power] %s requested\n", a == Action::Off ? "power-off" : a == Action::Eject ? "eject" : "restart");
 }
 
 Action pending() { return want; }
+bool ejected() { return card_ejected; }
 
 Battery battery() {
   Battery b;
@@ -74,6 +76,20 @@ void tick() {
   }
   if (!engine::stopped() && millis() - asked < WAIT_MAX) return;
   if (!engine::stopped()) Serial.println("[power] the engine did not stop in time; going anyway");
+  if (want == Action::Eject) {
+    if (!engine::stopped()) {  // aria2 still has files open: unmounting now could damage the card
+      Serial.println("[power] eject: aria2 still running, card left mounted");
+      want = Action::None;
+      return;
+    }
+    engine::card_out();  // the web page and screens stop using /sd
+    delay(300);          // a web request already reading a file gets to finish
+    SD_MMC.end();
+    card_ejected = true;
+    want = Action::None;
+    Serial.println("[power] card ejected: safe to take out");
+    return;
+  }
   SD_MMC.end();
   Serial.flush();
   if (want == Action::Off && axp) {
