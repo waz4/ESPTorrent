@@ -58,6 +58,7 @@ static void serial_commands() {
     else if (n == 1 && line[0] == 'c') tui::go_wifi();
     else if (n == 1 && line[0] == 'p') tui::show(tui::Screen::Power);
     else if (n == 1 && line[0] == 'w') net::drop();  // test: as if the router went away
+    else if (n == 1 && line[0] == 'B') power::dump();
     else if (n > 1 && line[0] == 'm') engine::add_magnet(line + 1, true, true);
     else if (n > 2 && line[0] == 't' && sscanf(line + 1, "%d,%d", &tap_x, &tap_y) == 2) {
       tap_at = {tap_x, tap_y};

@@ -228,6 +228,7 @@ void list(lv_obj_t *s) {
   lv_obj_t *clock = line(s, "", &inter_14_500, theme::muted, status_r - 44, 29, 44, LV_TEXT_ALIGN_RIGHT);
   clock_label(clock);
   wifi = icon(s, &ticon_wifi_18, theme::muted, status_r - 44 - 26, 29);
+  battery_icon(s, status_r - 44 - 26 - 32, 32);
 
   if (snap.list.empty()) {
     l_down = text(s, "", &inter_13_500, 0, -100, 0);  // unused, for figures()

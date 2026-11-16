@@ -5,6 +5,7 @@
 
 #include <vector>
 
+#include "../power.h"
 #include "../settings.h"
 #include "hal/display.h"
 #include "hal/rtc.h"
@@ -26,6 +27,11 @@ static Update update_fn = nullptr;
 static lv_obj_t *scroll_obj = nullptr;
 static std::vector<lv_obj_t *> clocks;
 static long clock_minute = -2;
+struct Batt {
+  lv_obj_t *body, *fill, *nub;
+};
+static std::vector<Batt> batts;
+static power::Battery batt_shown;
 
 Screen current() { return active; }
 void on_update(Update u) { update_fn = u; }
@@ -39,6 +45,32 @@ void clock_label(lv_obj_t *l) {
   lv_label_set_text(l, b);
 }
 
+static void batt_set(const Batt &b, const power::Battery &v) {
+  if (!v.present) {
+    lv_obj_add_flag(b.body, LV_OBJ_FLAG_HIDDEN);
+    lv_obj_add_flag(b.nub, LV_OBJ_FLAG_HIDDEN);
+    return;
+  }
+  lv_obj_remove_flag(b.body, LV_OBJ_FLAG_HIDDEN);
+  lv_obj_remove_flag(b.nub, LV_OBJ_FLAG_HIDDEN);
+  const int p = v.percent < 0 ? 0 : v.percent > 100 ? 100 : v.percent;
+  const uint32_t col = v.charging ? 0x3DD68C : p <= 15 ? 0xFF6B6B : theme::muted;
+  lv_obj_set_width(b.fill, p ? 1 + 15 * p / 100 : 0);
+  lv_obj_set_style_bg_color(b.fill, c(col), 0);
+}
+
+void battery_icon(lv_obj_t *p, int x, int y) {
+  Batt b;
+  b.body = clear(p, x, y, 20, 12);
+  lv_obj_set_style_radius(b.body, 3, 0);
+  lv_obj_set_style_border_width(b.body, 1, 0);
+  lv_obj_set_style_border_color(b.body, c(theme::muted), 0);
+  b.fill = box(b.body, 2, 2, 16, 8, 1, theme::muted);
+  b.nub = box(p, x + 20, y + 4, 2, 4, 1, theme::muted);
+  batts.push_back(b);
+  batt_set(b, power::last());
+}
+
 bool torrent(engine::Torrent &out) { return engine::find(snap, gid, out); }
 
 static void render(void *) {
@@ -49,6 +81,7 @@ static void render(void *) {
   update_fn = nullptr;
   scroll_obj = nullptr;
   clocks.clear();
+  batts.clear();
   lv_obj_t *s = lv_obj_create(nullptr);
   lv_obj_remove_style_all(s);
   lv_obj_set_style_bg_color(s, c(theme::background), 0);
@@ -294,6 +327,11 @@ void tick() {
     if (m >= 0) snprintf(b, sizeof b, "%02d:%02d", t.tm_hour, t.tm_min);
     else snprintf(b, sizeof b, "--:--");
     for (lv_obj_t *l : clocks) lv_label_set_text(l, b);
+  }
+  const power::Battery bv = power::last();
+  if (bv != batt_shown) {
+    batt_shown = bv;
+    for (const Batt &b : batts) batt_set(b, bv);
   }
   if (notice && millis() - notice_at > 60000) close_notice(0);
   power_tick();

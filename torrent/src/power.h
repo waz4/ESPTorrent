@@ -21,7 +21,17 @@ bool ejected();
 struct Battery {
   bool present = false, usb = false, charging = false;
   int percent = -1;  // -1: unknown
+  int mv = 0;        // the cell's voltage
+  bool operator!=(const Battery &o) const {
+    return present != o.present || usb != o.usb || charging != o.charging || percent != o.percent;
+  }
 };
 Battery battery();  // read over I2C; call from the loop task
+// The last reading, taken every 5 s by tick(): cheap, for the screens. On
+// battery alone, below LOW_PERCENT or LOW_MV three readings running, tick()
+// switches the board off the safe way (the engine saves and stops first).
+Battery last();
+constexpr int LOW_PERCENT = 3, LOW_MV = 3400;
+void dump();        // serial "B": the AXP2101's power and charger registers
 
 }  // namespace power

@@ -34,7 +34,7 @@ static void go(int) {
 }
 
 static void batt_text() {
-  const power::Battery b = power::battery();
+  const power::Battery b = power::last();
   char t[48];
   if (b.present && b.percent >= 0)
     snprintf(t, sizeof t, "%d%%%s", b.percent, b.charging ? " \xC2\xB7 charging" : b.usb ? " \xC2\xB7 on USB" : "");

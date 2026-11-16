@@ -39,6 +39,9 @@ extern engine::Snapshot snap;
 bool torrent(engine::Torrent &out);  // the torrent `gid`, from snap
 void remove_sheet();       // over Details
 void clock_label(lv_obj_t *l);  // updated every minute; cleared on each build
+// A 22 x 12 battery at x, y: filled to its charge, green while charging, red
+// when low; hidden with no battery. Kept current like the clock.
+void battery_icon(lv_obj_t *p, int x, int y);
 
 // Set by a builder: the in-place update for its screen. Return false to have it built again.
 using Update = bool (*)();
