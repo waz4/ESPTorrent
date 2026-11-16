@@ -239,6 +239,7 @@ const COL = {metadata:'var(--purple)',downloading:'var(--blue)',seeding:'var(--g
 const color = t => t.choosing ? 'var(--blue)' : COL[t.state];
 function word(t) {
   if (t.choosing && t.state === 'paused') return 'Choose files';
+  if (t.checking) return 'Checking files';
   if (t.state === 'error') return t.error === 9 ? 'SD card full' : t.error === -1 ? 'Lost' : t.error === -2 ? 'File over 2 GB' : 'Error';
   return {metadata:'Getting file list',downloading:'Downloading',waiting:'Waiting',paused:'Paused',seeding:'Seeding',done:'Done'}[t.state];
 }
@@ -410,10 +411,12 @@ function line(t) {
   if (t.choosing) return t.total ? `${w} · ${bytes(t.total)}` : w;
   return `${w} · ${p}% · ${bytes(t.done)} of ${bytes(t.total)}`;
 }
+// Paused with all of it on the card: resuming it seeds.
+const complete = t => t.state === 'paused' && !t.choosing && t.total > 0 && t.done === t.total;
 function miniFor(t) {
   if (t.choosing) return ['right', 'Choose files', null];
   return ({downloading:['pause','Pause','pause'],waiting:['pause','Pause','pause'],metadata:['pause','Pause','pause'],
-    paused:['play','Resume','resume'],error:['retry','Retry','retry'],seeding:['check','Stop seeding','stop'],done:['check','Done',null]})[t.state];
+    paused:complete(t) ? ['up','Seed','resume'] : ['play','Resume','resume'],error:['retry','Retry','retry'],seeding:['pause','Pause','pause'],done:['check','Done',null]})[t.state];
 }
 // No card: the test build keeps downloads in memory instead, and says so.
 const ramNote = () => S.ram ? `<div class="warnbar">${ic('sd','s')}<span><b>No SD card.</b> Using ${bytes(S.sd_total)} of test storage in memory, erased when the board restarts.</span></div>` : '';
@@ -504,9 +507,11 @@ function updDetail() {
   let main;
   if (t.choosing) main = '';
   else if (t.state === 'downloading' || t.state === 'waiting' || t.state === 'metadata') main = `<button class="btn tint" data-a="pause">${ic('pause')}Pause</button>`;
+  else if (complete(t)) main = `<button class="btn green" data-a="resume">${ic('up')}Seed</button><button class="btn" data-a="stop">${ic('check')}Stop seeding</button>`;
   else if (t.state === 'paused') main = `<button class="btn solid" data-a="resume">${ic('play')}Resume</button>`;
-  else if (t.state === 'seeding') main = `<button class="btn green" data-a="stop">${ic('check')}Stop seeding</button>`;
+  else if (t.state === 'seeding') main = `<button class="btn tint" data-a="pause">${ic('pause')}Pause</button><button class="btn" data-a="stop">${ic('check')}Stop seeding</button>`;
   else if (t.state === 'error') main = `<button class="btn warn" data-a="retry">${ic('retry')}Retry</button>`;
+  else if (t.state === 'done') main = `<button class="btn green" data-a="seed">${ic('up')}Seed</button>`;
   else main = '';
   if (put($('#dh'), `<div class="dname">${esc(t.name)}</div>
     <div class="fig"><div class="big">${p}<small>%</small></div>
@@ -822,7 +827,7 @@ async function poll() {
       // Tell when a download finishes while the page is open.
       if (old) for (const t of S.list) {
         const o = old.list.find(x => x.gid === t.gid);
-        if (o && (o.state === 'downloading' || o.state === 'waiting') && (t.state === 'seeding' || t.state === 'done'))
+        if (o && !o.checking && (o.state === 'downloading' || o.state === 'waiting') && (t.state === 'seeding' || t.state === 'done'))
           toast(`${t.name} finished.`);
       }
       // A magnet's file list arrives as a new torrent with a new gid: follow it.

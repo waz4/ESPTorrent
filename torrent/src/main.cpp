@@ -25,14 +25,29 @@
 #include "power.h"
 #include "web.h"
 
+static constexpr const char *VERSION = "1.0";  // also the git tag, v1.0
+
 static uint32_t tick_ms() { return millis(); }
 
 // "t<x>,<y>" over USB taps the screen there: a second pointer, for testing.
-static lv_point_t tap_at;
-static uint32_t tap_until;
+// "d<x1>,<y1>,<x2>,<y2>,<ms>" drags from one point to the other in ms.
+static lv_point_t tap_at, drag_to;
+static uint32_t tap_until, drag_start, drag_ms;
 static void tap_read(lv_indev_t *, lv_indev_data_t *d) {
+  const uint32_t now = millis();
+  if (drag_ms && now - drag_start <= drag_ms + 80) {
+    const uint32_t t = now - drag_start > drag_ms ? drag_ms : now - drag_start;
+    d->point.x = tap_at.x + (drag_to.x - tap_at.x) * (int32_t)t / (int32_t)drag_ms;
+    d->point.y = tap_at.y + (drag_to.y - tap_at.y) * (int32_t)t / (int32_t)drag_ms;
+    d->state = LV_INDEV_STATE_PRESSED;
+    return;
+  }
+  if (drag_ms) {
+    tap_at = drag_to;
+    drag_ms = 0;
+  }
   d->point = tap_at;
-  d->state = millis() < tap_until ? LV_INDEV_STATE_PRESSED : LV_INDEV_STATE_RELEASED;
+  d->state = now < tap_until ? LV_INDEV_STATE_PRESSED : LV_INDEV_STATE_RELEASED;
 }
 
 static void halt(const char *why) {
@@ -59,10 +74,21 @@ static void serial_commands() {
     else if (n == 1 && line[0] == 'p') tui::show(tui::Screen::Power);
     else if (n == 1 && line[0] == 'w') net::drop();  // test: as if the router went away
     else if (n == 1 && line[0] == 'B') power::dump();
+    else if (n == 1 && line[0] == 'f') display::benchmark(10);  // full redraws of what is showing, timed
+    else if (n == 1 && line[0] == 'P') tui::key_pwr();          // test: as the PWR key
+    else if (n == 1 && line[0] == 'K') tui::key_boot();         // test: as the BOOT key
     else if (n > 1 && line[0] == 'm') engine::add_magnet(line + 1, true, true);
     else if (n > 2 && line[0] == 't' && sscanf(line + 1, "%d,%d", &tap_x, &tap_y) == 2) {
       tap_at = {tap_x, tap_y};
       tap_until = millis() + 120;
+    } else if (n > 2 && line[0] == 'd') {
+      int x1, y1, x2, y2, ms;
+      if (sscanf(line + 1, "%d,%d,%d,%d,%d", &x1, &y1, &x2, &y2, &ms) == 5 && ms > 0) {
+        tap_at = {x1, y1};
+        drag_to = {x2, y2};
+        drag_start = millis();
+        drag_ms = ms;
+      }
     }
     else if (n == 1 && line[0] == 'k') {
       char u[96];
@@ -80,7 +106,7 @@ void setup() {
   Serial.setTxTimeoutMs(0);
   const uint32_t t0 = millis();
   while (!Serial && millis() - t0 < 1500) delay(10);
-  Serial.printf("\n[boot] ESPTorrent | PSRAM %u KB\n", (unsigned)(ESP.getPsramSize() / 1024));
+  Serial.printf("\n[boot] ESPTorrent %s | PSRAM %u KB\n", VERSION, (unsigned)(ESP.getPsramSize() / 1024));
 
   setenv("TZ", "WET0WEST,M3.5.0/1,M10.5.0", 1);  // Europe/Lisbon, as the AC firmware
   tzset();
@@ -93,10 +119,13 @@ void setup() {
   if (!display::begin()) halt("display");
   display::set_brightness(0);
   if (!touch::begin()) Serial.println("[boot] going on without touch");
+  // Touch read every 10 ms, not LVGL's 30: a dragged panel follows the finger at the frame rate.
+  if (lv_indev_t *t = touch::lv()) lv_timer_set_period(lv_indev_get_read_timer(t), 10);
   buttons::begin();
   lv_indev_t *tap = lv_indev_create();
   lv_indev_set_type(tap, LV_INDEV_TYPE_POINTER);
   lv_indev_set_read_cb(tap, tap_read);
+  lv_timer_set_period(lv_indev_get_read_timer(tap), 10);
 
   web::begin();
   engine::begin();

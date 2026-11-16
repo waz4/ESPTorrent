@@ -41,6 +41,7 @@ struct Torrent {
   uint32_t finished = 0;  // UTC seconds, for Done
   float seed_ratio = 0;   // where seeding stops, 0 for never
   bool choosing = false;  // added paused, waiting for the file picker
+  bool checking = false;  // seeding again: aria2 is checking the files on the card first
 };
 
 struct Snapshot {
@@ -86,6 +87,10 @@ void pause(const std::string &gid);
 void resume(const std::string &gid);
 void retry(const std::string &gid);
 void stop_seeding(const std::string &gid);
+// Seeds again: a paused torrent is resumed; a Done one is added back from its
+// source, and aria2 checks the files on the card before seeding them. Its GID
+// can change (a Moved note says so).
+void seed(const std::string &gid);
 void remove(const std::string &gid, bool delete_files);
 // The files to download (aria2 indexes); start also resumes a paused torrent.
 void select(const std::string &gid, const std::vector<int> &picked, bool start);
@@ -101,13 +106,13 @@ void set_seeding(float ratio);  // 0: no seeding
 void set_running(int n);
 
 // What happened, for the screens (polled from loop()).
-enum class Event : uint8_t { None, Added, FileList, Finished, AddFailed, MetaFailed };
+enum class Event : uint8_t { None, Added, FileList, Finished, AddFailed, MetaFailed, Moved };
 // Torrent::error for a torrent with a file of 2 GiB or more (32-bit off_t).
 constexpr int TOO_BIG = -2;
 struct Note {
   Event event = Event::None;
   std::string gid;       // Added: the new torrent; FileList: the torrent to pick from
-  std::string old_gid;   // FileList: the magnet download it came from
+  std::string old_gid;   // FileList: the magnet download it came from; Moved: the GID it had
   bool from_phone = false;
   bool magnet = false;   // Added: a magnet link (its file list comes later)
 };

@@ -173,9 +173,10 @@ static esp_err_t api_state(httpd_req_t *r) {
     json_str(o, t.name);
     snprintf(b, sizeof b,
              ",\"state\":\"%s\",\"total\":%lld,\"done\":%lld,\"uploaded\":%lld,\"down\":%d,\"up\":%d,\"peers\":%d,"
-             "\"files\":%d,\"picked\":%d,\"error\":%d,\"finished\":%lu,\"ratio\":%.2f,\"choosing\":%s}",
+             "\"files\":%d,\"picked\":%d,\"error\":%d,\"finished\":%lu,\"ratio\":%.2f,\"choosing\":%s,\"checking\":%s}",
              state_name(t.state), (long long)t.total, (long long)t.done, (long long)t.uploaded, t.down, t.up, t.peers,
-             t.files, t.picked, t.error, (unsigned long)t.finished, t.seed_ratio, t.choosing ? "true" : "false");
+             t.files, t.picked, t.error, (unsigned long)t.finished, t.seed_ratio, t.choosing ? "true" : "false",
+             t.checking ? "true" : "false");
     o += b;
   }
   const settings::Values &v = settings::v;
@@ -417,6 +418,7 @@ static esp_err_t api_act(httpd_req_t *r, const std::string &form) {
   else if (what == "resume") engine::resume(gid);
   else if (what == "retry") engine::retry(gid);
   else if (what == "stop") engine::stop_seeding(gid);
+  else if (what == "seed") engine::seed(gid);
   else if (what == "skip") engine::skip_picking(gid);
   else if (what == "remove") engine::remove(gid, false);
   else if (what == "delete") engine::remove(gid, true);

@@ -58,6 +58,10 @@ bool begin() {
   delay(20);
   for (uint8_t p : lines) expander.digitalWrite(p, HIGH);
 
+  // Waveshare's AXP2101 example also sets EXIO4 (the PWR key) as an input. It
+  // is one after power-up anyway; said here so nobody makes it an output.
+  expander.pinMode(EXIO_PWR_KEY, INPUT);
+
   // The FT3168 needs time after its reset before it answers on I2C
   // (Waveshare's driver waits 50 ms after a hardware reset).
   delay(60);
@@ -65,5 +69,7 @@ bool begin() {
   i2c_scan("after resets");
   return true;
 }
+
+bool pwr_key_held() { return expander.digitalRead(EXIO_PWR_KEY); }
 
 }  // namespace board

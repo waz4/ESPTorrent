@@ -45,6 +45,7 @@ struct Entry {
   bool from_phone = false;
   int files = -1, picked = -1;  // cached counts, -1 to read again
   int fail = 0;             // set: failed for good, shown as this error (TOO_BIG)
+  bool checking = false;    // seeded again: until aria2 has checked the files
 };
 
 static aria2::Session *session = nullptr;
@@ -101,7 +102,7 @@ static void load_list() {
     e.done = flags & 1;
     e.meta = flags & 2;
     if (flags & 4) e.fail = TOO_BIG;
-    e.told = e.done;
+    e.told = e.done || e.finished;  // finished once: seeding it again is no news
     e.finished = strtoul(p[2].c_str(), nullptr, 10);
     e.total = atoll(p[3].c_str());
     e.name = p[4];
@@ -168,7 +169,7 @@ struct FilesReq {
 };
 
 enum class Kind : uint8_t {
-  Magnet, Torrent, Pause, Resume, Retry, StopSeeding, Remove, Select, Skip, Files, Limits, Seeding, Running
+  Magnet, Torrent, Pause, Resume, Retry, StopSeeding, Remove, Select, Skip, Files, Limits, Seeding, Running, Seed
 };
 
 struct Cmd {
@@ -219,6 +220,7 @@ void pause(const std::string &gid) { Cmd c{Kind::Pause}; c.gid = gid; post(c); }
 void resume(const std::string &gid) { Cmd c{Kind::Resume}; c.gid = gid; post(c); }
 void retry(const std::string &gid) { Cmd c{Kind::Retry}; c.gid = gid; post(c); }
 void stop_seeding(const std::string &gid) { Cmd c{Kind::StopSeeding}; c.gid = gid; post(c); }
+void seed(const std::string &gid) { Cmd c{Kind::Seed}; c.gid = gid; post(c); }
 void remove(const std::string &gid, bool del) {
   Cmd c{Kind::Remove};
   c.gid = gid;
@@ -370,8 +372,9 @@ static std::string magnet_name(const std::string &uri) {
   return out.empty() ? "Magnet link" : out;
 }
 
-static bool add_one(const std::string &source, bool pick, aria2::A2Gid &gid, const std::string &keep_gid = "") {
-  aria2::KeyVals opts;
+static bool add_one(const std::string &source, bool pick, aria2::A2Gid &gid, const std::string &keep_gid = "",
+                    const aria2::KeyVals &extra = {}) {
+  aria2::KeyVals opts = extra;
   if (!keep_gid.empty()) opts.push_back({"gid", keep_gid});
   int rv;
   if (source.rfind("magnet:", 0) == 0) {
@@ -447,6 +450,42 @@ static void carry_out(Cmd &c) {
       e->finished = time(nullptr);
       save_list();
       break;
+    case Kind::Seed: {
+      if (!e) break;
+      if (!e->done) {  // paused (or seeding already)
+        aria2::unpauseDownload(session, g);
+        break;
+      }
+      // aria2 kept the file list of a magnet as <info hash>.torrent (bt-save-metadata):
+      // no waiting for peers to send it again.
+      std::string src = e->source;
+      if (src.rfind("magnet:", 0) == 0) {
+        const size_t h = src.find("btih:");
+        if (h != std::string::npos && src.size() >= h + 5 + 40) {
+          std::string hash = src.substr(h + 5, 40);
+          for (char &ch : hash) ch = tolower((unsigned char)ch);
+          const std::string saved = std::string(download_dir()) + "/" + hash + ".torrent";
+          struct stat st;
+          if (stat(saved.c_str(), &st) == 0) src = saved;
+        }
+      }
+      // The files are there but aria2 no longer knows how much of them it has.
+      const aria2::KeyVals check = {{"check-integrity", "true"}};
+      aria2::A2Gid gid;
+      // Its GID again, if aria2 has forgotten it (after a restart); a new one if not.
+      if (!add_one(src, false, gid, e->gid, check) && !add_one(src, false, gid, "", check)) break;
+      const std::string old = e->gid;
+      e->gid = aria2::gidToHex(gid);
+      e->done = false;
+      e->told = true;
+      e->checking = true;
+      e->meta = src.rfind("magnet:", 0) == 0;
+      e->pick = false;
+      e->files = e->picked = -1;
+      save_list();
+      if (e->gid != old) note(Event::Moved, e->gid, old);
+      break;
+    }
     case Kind::Remove: {
       Serial.printf("[engine] remove %s%s\n", c.gid.c_str(), e ? "" : " (not on the list)");
       if (!e) break;
@@ -568,6 +607,7 @@ static void handle(const Ev &v) {
     } else {
       // Skipped while the list was coming: it was still added paused (pause-metadata).
       aria2::unpauseDownload(session, follow[0]);
+      note(Event::Moved, e->gid, old);  // a screen showing the magnet follows it
     }
     save_list();
     return;
@@ -641,6 +681,11 @@ static void publish() {
       switch (dh->getStatus()) {
         case aria2::DOWNLOAD_ACTIVE:
           t.state = e.meta ? State::Metadata : (t.total > 0 && t.done == t.total ? State::Seeding : State::Downloading);
+          if (e.checking && t.state != State::Metadata) {
+            // Checked once it seeds, or once it has something to download.
+            if (t.state == State::Seeding || t.down > 0) e.checking = false;
+            else t.checking = true;
+          }
           break;
         case aria2::DOWNLOAD_WAITING: t.state = State::Waiting; break;
         case aria2::DOWNLOAD_PAUSED: t.state = State::Paused; break;
@@ -667,6 +712,7 @@ static void publish() {
       t.error = -1;  // aria2 no longer knows it
     }
     t.choosing = e.choosing;
+    if (t.state != State::Downloading && t.state != State::Metadata && t.state != State::Seeding) e.checking = false;
     s.downloads += t.done;
     s.list.push_back(std::move(t));
   }

@@ -128,6 +128,7 @@ void rebuild() { queue(active, false); }
 
 static bool off = false;        // the PWR key turned the panel off
 static bool wait_lift = false;  // LVGL gets touches back once the waking finger lifts
+static bool locked = false;     // off from quick settings' Lock: only PWR or BOOT turn it on
 static uint8_t level = 0;
 
 static void brightness() {
@@ -147,6 +148,7 @@ static void touch_to_lvgl(bool on) {
 }
 
 static void wake() {
+  if (locked) return;  // not for a touch, a finished torrent or a phone
   lv_display_trigger_activity(nullptr);
   if (!off) return;
   off = false;
@@ -156,18 +158,26 @@ static void wake() {
 }
 
 void key_boot() {
+  locked = false;
   wake();
   if (active != Screen::List || pending != Screen::List) show(Screen::List);
 }
 
 void key_pwr() {
   if (off) {
+    locked = false;
     wake();
     return;
   }
   off = true;
   touch_to_lvgl(false);
   Serial.println("[screen] off");
+}
+
+void lock() {
+  if (!off) key_pwr();
+  locked = true;
+  Serial.println("[screen] locked");
 }
 
 static void power_tick() {
@@ -282,6 +292,11 @@ static void handle(const engine::Note &n) {
     case Event::Finished:
       finished(n.gid);
       break;
+    case Event::Moved:
+      // Seeded again under a new GID: the screen showing it follows.
+      if (gid == n.old_gid) gid = n.gid;
+      if (notice_gid == n.old_gid) notice_gid = n.gid;
+      break;
     case Event::AddFailed:
       add_error = "Could not add it. Each file must be under 2 GB.";
       if (active == Screen::Add) rebuild();
@@ -307,6 +322,7 @@ void begin() {
   level = 255;
   brightness();
   show(Screen::List);
+  quick_begin();
 }
 
 void tick() {
@@ -334,6 +350,7 @@ void tick() {
     for (const Batt &b : batts) batt_set(b, bv);
   }
   if (notice && millis() - notice_at > 60000) close_notice(0);
+  quick_tick();
   power_tick();
 }
 

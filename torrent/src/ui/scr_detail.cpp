@@ -1,6 +1,6 @@
 // One torrent: its state chip, the big figure (percent, or the share ratio
-// while seeding), four tiles, and Pause / Files / Remove. The remove sheet
-// opens over it.
+// while seeding), four tiles, and its action (Pause, Resume, Seed...), Files and
+// More. The Manage sheet (stop seeding, remove) opens over it.
 #include <stdio.h>
 #include <time.h>
 
@@ -9,7 +9,7 @@
 namespace tui {
 
 static engine::State shown_state;
-static bool shown_choosing;
+static bool shown_choosing, shown_checking;
 static lv_obj_t *fig, *fig_unit, *right1, *right2, *pbar, *tile_v[4];
 
 static void when(uint32_t utc, char *b, size_t n) {
@@ -27,6 +27,10 @@ static void when(uint32_t utc, char *b, size_t n) {
 }
 
 static bool seeding_like(const engine::Torrent &t) { return t.state == engine::State::Seeding; }
+// Paused with every picked file complete: resuming it seeds.
+static bool paused_complete(const engine::Torrent &t) {
+  return t.state == engine::State::Paused && !t.choosing && t.total > 0 && t.done == t.total;
+}
 
 static void fill(const engine::Torrent &t) {
   using engine::State;
@@ -45,6 +49,10 @@ static void fill(const engine::Torrent &t) {
 
   switch (t.state) {
     case State::Downloading:
+      if (t.checking) {
+        strlcpy(x, "Checking the card", sizeof x);
+        break;
+      }
       fmt_eta(x, sizeof x, t.total - t.done, t.down);
       if (x[0]) strlcat(x, " left", sizeof x);
       else strlcpy(x, t.peers ? "Starting" : "Looking for peers", sizeof x);
@@ -104,7 +112,7 @@ static void fill(const engine::Torrent &t) {
 static bool update() {
   engine::Torrent t;
   if (!torrent(t)) return false;
-  if (t.state != shown_state || t.choosing != shown_choosing) return false;
+  if (t.state != shown_state || t.choosing != shown_choosing || t.checking != shown_checking) return false;
   fill(t);
   return true;
 }
@@ -122,10 +130,9 @@ static void act(int) {
         show(Screen::Files);
       } else engine::resume(gid);
       break;
-    case State::Seeding: engine::stop_seeding(gid); break;
     case State::Error: engine::retry(gid); break;
-    case State::Done: break;
-    default: engine::pause(gid); break;
+    case State::Done: engine::seed(gid); break;
+    default: engine::pause(gid); break;  // seeding too: Resume (Seed) starts it again
   }
 }
 static void go_files(int) {
@@ -133,7 +140,7 @@ static void go_files(int) {
   files_reset();
   show(Screen::Files);
 }
-static void ask_remove(int) { remove_sheet(); }
+static void ask_manage(int) { remove_sheet(); }
 
 void detail(lv_obj_t *s) {
   engine::Torrent t;
@@ -144,6 +151,7 @@ void detail(lv_obj_t *s) {
   using engine::State;
   shown_state = t.state;
   shown_choosing = t.choosing;
+  shown_checking = t.checking;
   const uint32_t col = state_color(t);
 
   round_button(s, PAD, 16, &ticon_left_22, theme::text, back);
@@ -193,27 +201,24 @@ void detail(lv_obj_t *s) {
   const lv_image_dsc_t *img = nullptr;
   switch (t.state) {
     case State::Paused:
-      label = t.choosing ? "Choose" : "Resume";
-      img = t.choosing ? &ticon_file_20 : &ticon_play_20;
+      label = t.choosing ? "Choose" : paused_complete(t) ? "Seed" : "Resume";
+      img = t.choosing ? &ticon_file_20 : paused_complete(t) ? &ticon_up_20 : &ticon_play_20;
       break;
-    case State::Seeding: label = "Stop seeding"; img = &ticon_pause_20; break;
     case State::Error: label = "Retry"; img = &ticon_retry_20; break;
-    case State::Done: break;
+    case State::Done: label = "Seed"; img = &ticon_up_20; break;
     default: label = "Pause"; img = &ticon_pause_20; break;
   }
-  if (label) {
-    button(s, PAD, y, 130, 52, label, img, col, Style::Tint, act);
-    button(s, PAD + 138, y, 130, 52, "Files", &ticon_folder_20, theme::text, Style::Plain, go_files);
-  } else {
-    button(s, PAD, y, 268, 52, "Files", &ticon_folder_20, theme::text, Style::Plain, go_files);
-  }
-  button(s, W - PAD - 52, y, 52, 52, nullptr, &ticon_trash_20, 0xFF8F45, Style::Plain, ask_remove);
+  uint32_t acol = col;
+  if (paused_complete(t) || t.state == State::Done) acol = 0x5FD38D;  // the seeding green
+  button(s, PAD, y, 130, 52, label, img, acol, Style::Tint, act);
+  button(s, PAD + 138, y, 130, 52, "Files", &ticon_folder_20, theme::text, Style::Plain, go_files);
+  button(s, W - PAD - 52, y, 52, 52, nullptr, &ticon_more_20, theme::text, Style::Plain, ask_manage);
 
   fill(t);
   on_update(update);
 }
 
-// ---- The remove sheet ----
+// ---- The Manage sheet: stop seeding (when it can seed), remove ----
 
 static lv_obj_t *sheet_root = nullptr;
 
@@ -226,26 +231,39 @@ static void sheet_remove(int del) {
   sheet_root = nullptr;
   show(Screen::List);
 }
+static void sheet_stop(int) {
+  engine::stop_seeding(gid);
+  sheet_close(0);
+}
 
 void remove_sheet() {
   engine::Torrent t;
   if (!torrent(t)) return;
+  const bool stop = t.state == engine::State::Seeding || paused_complete(t);
   sheet_root = clear(lv_screen_active(), 0, 0, W, H);
   lv_obj_add_flag(sheet_root, LV_OBJ_FLAG_CLICKABLE);
   lv_obj_set_style_bg_color(sheet_root, c(0), 0);
   lv_obj_set_style_bg_opa(sheet_root, 184, 0);  // 72%
-  const int sh = 264, top = H - 12 - sh, iw = W - 24 - 32;
+  lv_obj_add_event_cb(sheet_root, [](lv_event_t *) { sheet_close(0); }, LV_EVENT_CLICKED, nullptr);
+  const int sh = 264 + (stop ? 62 : 0), top = H - 12 - sh, iw = W - 24 - 32;
   lv_obj_t *sheet = box(sheet_root, 12, top, W - 24, sh, 24, theme::surface2);
   lv_obj_add_flag(sheet, LV_OBJ_FLAG_CLICKABLE);
-  text(sheet, "Remove this torrent?", &inter_17_600, theme::text, 16, 20);
+  text(sheet, "Manage", &inter_17_600, theme::text, 16, 20);
   char size[24], b[160];
   fmt_bytes(size, sizeof size, (double)t.done);
   snprintf(b, sizeof b, "%s \xC2\xB7 %s on the card", t.name.c_str(), size);
   line(sheet, b, &inter_14_500, theme::muted, 16, 46, iw);
-  lv_obj_t *keep = button(sheet, 16, 78, iw, 52, "Remove, keep files", nullptr, theme::text, Style::Plain, sheet_remove, 0);
+  int y = 78;
+  if (stop) {
+    lv_obj_t *st = button(sheet, 16, y, iw, 52, "Stop seeding, keep it as Done", &ticon_check_20, theme::text,
+                          Style::Plain, sheet_stop);
+    lv_obj_set_style_bg_color(st, c(theme::selected), 0);
+    y += 62;
+  }
+  lv_obj_t *keep = button(sheet, 16, y, iw, 52, "Remove, keep files", nullptr, theme::text, Style::Plain, sheet_remove, 0);
   lv_obj_set_style_bg_color(keep, c(theme::selected), 0);
-  button(sheet, 16, 140, iw, 52, "Remove and delete files", &ticon_trash_20, 0xFF8F45, Style::Tint, sheet_remove, 1);
-  lv_obj_t *cancel = button(sheet, 16, 202, iw, 44, "Cancel", nullptr, theme::muted, Style::Plain, sheet_close);
+  button(sheet, 16, y + 62, iw, 52, "Remove and delete files", &ticon_trash_20, 0xFF8F45, Style::Tint, sheet_remove, 1);
+  lv_obj_t *cancel = button(sheet, 16, y + 124, iw, 44, "Cancel", nullptr, theme::muted, Style::Plain, sheet_close);
   lv_obj_set_style_bg_opa(cancel, LV_OPA_TRANSP, 0);
 }
 

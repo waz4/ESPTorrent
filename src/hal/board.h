@@ -15,6 +15,7 @@ constexpr uint8_t EXPANDER_ADDR = 0x20;
 constexpr uint8_t EXIO_LCD_RESET = 0;
 constexpr uint8_t EXIO_DSI_PWR_EN = 1;
 constexpr uint8_t EXIO_TP_RESET = 2;
+constexpr uint8_t EXIO_PWR_KEY = 4;  // the PWR key, through T1 (HIGH while held)
 
 // Starts Wire on Waveshare's pins, scans the bus, pulses the three resets on
 // the expander, waits for the parts to wake and scans again.
@@ -23,5 +24,8 @@ bool begin();
 
 // Prints every address that ACKs, with the part Waveshare's schematic puts there.
 void i2c_scan(const char *label);
+
+// The PWR key's level on EXIO4, read over I2C: true while held.
+bool pwr_key_held();
 
 }  // namespace board

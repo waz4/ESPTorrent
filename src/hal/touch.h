@@ -23,4 +23,8 @@ struct Sample {
 };
 Sample last();
 
+// Reads the controller now: true while a finger is on the screen. For use
+// while LVGL is not reading it (the screen is off).
+bool finger_down();
+
 }  // namespace touch

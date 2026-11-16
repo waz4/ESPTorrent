@@ -198,6 +198,7 @@ uint32_t state_color(const engine::Torrent &t) {
 const char *state_word(const engine::Torrent &t) {
   using engine::State;
   if (t.choosing && t.state == State::Paused) return "Choose files";
+  if (t.checking) return "Checking files";
   switch (t.state) {
     case State::Metadata: return "Getting file list";
     case State::Downloading: return "Downloading";

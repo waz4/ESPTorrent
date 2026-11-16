@@ -77,4 +77,11 @@ lv_indev_t *lv() { return indev; }
 
 Sample last() { return s; }
 
+bool finger_down() {
+  uint8_t b[5];
+  if (!read_regs(b)) return false;
+  const uint8_t fingers = b[0] & 0x0F;
+  return fingers >= 1 && fingers <= 2;
+}
+
 }  // namespace touch

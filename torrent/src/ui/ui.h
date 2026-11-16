@@ -27,6 +27,7 @@ void begin();
 void tick();               // from loop(): snapshots, notes from the engine, the clock, screen power
 void key_boot();           // wake, and the downloads list
 void key_pwr();            // the screen off and on
+void lock();               // the screen off, and a touch doesn't turn it on (PWR or BOOT do)
 
 // ---- Navigation (nav.cpp) ----
 void show(Screen s);       // fades to s
@@ -37,7 +38,7 @@ extern bool picking;       // Files belongs to adding a torrent (Start, X) rathe
 extern bool add_sd;        // the Add screen's SD card tab
 extern engine::Snapshot snap;
 bool torrent(engine::Torrent &out);  // the torrent `gid`, from snap
-void remove_sheet();       // over Details
+void remove_sheet();       // the Manage sheet, over Details
 void clock_label(lv_obj_t *l);  // updated every minute; cleared on each build
 // A 22 x 12 battery at x, y: filled to its charge, green while charging, red
 // when low; hidden with no battery. Kept current like the clock.
@@ -65,6 +66,11 @@ void power_screen(lv_obj_t *s);
 void wifi_screen(lv_obj_t *s);  // the setup hotspot and its QR code
 void go_wifi(int = 0);           // opens the hotspot and that screen
 void standby(lv_obj_t *s);
+
+// ---- Quick settings (quick.cpp): a swipe up from the bottom edge ----
+void quick_begin();  // once, from begin()
+void quick_tick();   // from tick()
+bool quick_open();
 void files_reset();        // forget the picker's state (a new torrent)
 
 // ---- Kit (kit.cpp) ----
