@@ -12,7 +12,7 @@ namespace power {
 
 static constexpr uint8_t AXP = 0x34;
 static constexpr uint8_t STATUS1 = 0x00, STATUS2 = 0x01, COMMON = 0x10, GAUGE_EN = 0x18, PERCENT = 0xA4,
-                        VBAT_H = 0x34, VBAT_L = 0x35;
+                        VBAT_H = 0x34, VBAT_L = 0x35, PWROFF_EN = 0x22;
 static constexpr uint32_t WAIT_MAX = 9000;  // the engine gets this long to stop
 
 static bool axp = false;
@@ -51,6 +51,15 @@ void begin() {
   Serial.printf("[power] AXP2101 %s\n", axp ? "found" : "not answering: power-off unavailable");
 }
 
+void long_press_off(bool on) {
+  if (!axp) return;
+  const int v = rd(PWROFF_EN);
+  if (v < 0) return;
+  const uint8_t next = on ? (v | 0x02) : (v & ~0x02);
+  if (next != v) wr(PWROFF_EN, next);
+  Serial.printf("[power] long press of PWR %s (0x22: %02X -> %02X)\n", on ? "switches off" : "does nothing", v, rd(PWROFF_EN) & 0xFF);
+}
+
 void request(Action a) {
   if (want != Action::None || a == Action::None) return;
   if (a == Action::Eject && card_ejected) return;
@@ -64,7 +73,7 @@ Action pending() { return want; }
 bool ejected() { return card_ejected; }
 
 void dump() {
-  static const uint8_t R[] = {0x00, 0x01, 0x10, 0x14, 0x15, 0x16, 0x18, 0x30, 0x50, 0x34, 0x35, 0x61, 0x62, 0x63, 0x64, 0x68, 0xA4};
+  static const uint8_t R[] = {0x00, 0x01, 0x10, 0x22, 0x27, 0x14, 0x15, 0x16, 0x18, 0x30, 0x50, 0x34, 0x35, 0x61, 0x62, 0x63, 0x64, 0x68, 0xA4};
   Serial.print("[power] AXP2101");
   for (uint8_t r : R) Serial.printf(" %02X=%02X", r, rd(r) & 0xFF);
   Serial.println();

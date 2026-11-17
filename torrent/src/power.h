@@ -34,4 +34,12 @@ Battery last();
 constexpr int LOW_PERCENT = 3, LOW_MV = 3400;
 void dump();        // serial "B": the AXP2101's power and charger registers
 
+// Whether holding PWR switches the board off. That is the AXP2101's own doing
+// (register 0x22, bit 1: a press longer than its off time is a power-off
+// source), not the firmware's, so lockdown turns it off there. The chip keeps
+// the setting only while it has power: it is set again on every start. With it
+// off, a board that hangs can only be switched off by taking its power away.
+// Call from the loop task.
+void long_press_off(bool on);
+
 }  // namespace power

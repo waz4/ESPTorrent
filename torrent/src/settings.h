@@ -25,6 +25,10 @@ constexpr int RUNNING[] = {1, 2, 3, 4};
 constexpr uint16_t SLEEPS[] = {30, 60, 300, 0};                  // seconds, 0: never
 
 void begin();   // loads, then hands everything to the engine
+
+// Lockdown (ui.h): kept on its own, so a restart does not unlock the board.
+bool lockdown();
+void set_lockdown(bool on);  // saved at once
 void changed(); // after a change to v: saves it (2 s later) and applies it
 void tick();    // from loop(): the save, and the night limits turning on and off
 

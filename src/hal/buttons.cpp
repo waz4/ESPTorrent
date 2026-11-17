@@ -29,6 +29,7 @@ void trace(bool on) {
                 digitalRead(BOOT_PIN), (int)board::pwr_key_held());
 }
 bool tracing() { return trace_on; }
+bool boot_held() { return boot.held; }
 
 // Returns true when the settled level changes.
 static bool settle(Key &k, bool level, uint32_t now) {

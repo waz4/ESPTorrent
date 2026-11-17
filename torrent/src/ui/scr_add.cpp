@@ -13,7 +13,6 @@
 
 namespace tui {
 
-static constexpr uint32_t BLUE = 0x46B4FF, PURPLE = 0xA88BFF, ORANGE = 0xFF8F45;
 
 struct TorrentFile {
   std::string name;
@@ -64,86 +63,56 @@ static void day(time_t t, char *b, size_t n) {
   else snprintf(b, n, "%d %s", a.tm_mday, months[a.tm_mon]);
 }
 
-static void segment(lv_obj_t *s) {
-  lv_obj_t *seg = box(s, PAD, 70, CW, 48, 22, theme::surface);
-  const int bw = (CW - 12) / 2;
-  for (int i = 0; i < 2; i++) {
-    const bool on = (int)add_sd == i;
-    lv_obj_t *b = box(seg, 4 + i * (bw + 4), 4, bw, 40, 18, on ? theme::selected : theme::surface);
-    if (!on) lv_obj_set_style_bg_opa(b, LV_OPA_TRANSP, 0);
-    lv_obj_t *row = clear(b, 0, 0, LV_SIZE_CONTENT, LV_SIZE_CONTENT);
-    lv_obj_set_flex_flow(row, LV_FLEX_FLOW_ROW);
-    lv_obj_set_flex_align(row, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER);
-    lv_obj_set_style_pad_column(row, 6, 0);
-    const uint32_t col = on ? theme::text : theme::muted;
-    icon(row, i ? &ticon_sd_18 : &ticon_phone_18, col, 0, 0);
-    text(row, i ? "SD card" : "Phone", &inter_14_600, col, 0, 0);
-    lv_obj_center(row);
-    on_click(b, tab, i);
-  }
-}
-
 static void phone(lv_obj_t *s, int top) {
-  lv_obj_t *card = box(s, PAD, top, CW, H - 18 - top, 18, theme::surface);
   char url[96];
   web::sign_in_url(url, sizeof url);  // signs the phone in: it can see the board
   if (!url[0]) {
-    lv_obj_t *i = icon(card, &ticon_wifi_28, theme::muted, (CW - 28) / 2, 90);
-    (void)i;
-    line(card, "Wi-Fi is not connected", &inter_15_600, theme::text, 0, 136, CW, LV_TEXT_ALIGN_CENTER);
-    lv_obj_t *d = text(card,
-                       net::configured() ? "Trying to get back on the network. Or set up another one."
-                                         : "The web page needs the board on your Wi-Fi.",
-                       &inter_13_500, theme::muted, 24, 162);
-    lv_obj_set_width(d, CW - 48);
-    lv_obj_set_style_text_align(d, LV_TEXT_ALIGN_CENTER, 0);
-    button(card, 16, 214, CW - 32, 48, "Set up Wi-Fi", &ticon_wifi_20, 0x46B4FF, Style::Tint, go_wifi);
+    icon(s, &ticon_wifi_32, col::SUB, PAD, top + 24);
+    line(s, "Wi-Fi is not connected", &inter_22_600, col::INK, PAD, top + 72, CW);
+    para(s,
+         net::configured() ? "Trying to get back on the network. Or set up another one."
+                           : "The web page needs the board on your Wi-Fi.",
+         col::SUB, PAD, top + 108, CW);
+    button(s, 16, FOOT, W - 32, 60, "Set up Wi-Fi", &ticon_wifi_22, col::ACC, Style::Solid, go_wifi);
     return;
   }
-  const int card_h = H - 18 - top, qy = (card_h - 172 - 12 - 40) / 2;
-  qr_box(card, (CW - 172) / 2, qy, url);
-  line(card, "Scan to open the web page", &inter_15_600, theme::text, 0, qy + 172 + 12, CW, LV_TEXT_ALIGN_CENTER);
-  line(card, "or open esptorrent.local on the same Wi-Fi", &inter_13_500, theme::muted, 0, qy + 172 + 34, CW,
-       LV_TEXT_ALIGN_CENTER);
+  const int qy = top + (H - EDGE - top - 172 - 62) / 2;
+  qr_box(s, (W - 172) / 2, qy, url);
+  line(s, "Scan to open the web page", &inter_17_600, col::INK, 0, qy + 172 + 16, W, LV_TEXT_ALIGN_CENTER);
+  cap_line(s, "or esptorrent.local", col::SUB, 0, qy + 172 + 46, W, LV_TEXT_ALIGN_CENTER);
 }
 
 static void sd_card(lv_obj_t *s, int top) {
   scan();
   char b[64];
-  snprintf(b, sizeof b, "%s \xC2\xB7 %d file%s", engine::torrent_dir(), (int)found.size(), found.size() == 1 ? "" : "s");
-  icon(s, &ticon_folder_16, theme::muted, PAD, top + 2);
-  line(s, b, &inter_13_500, theme::muted, PAD + 22, top + 1, CW - 22);
-  const int ct = top + 30;
-  lv_obj_t *card = box(s, PAD, ct, CW, H - ct, 18, theme::surface);
-  lv_obj_set_style_clip_corner(card, true, 0);
-  lv_obj_add_flag(card, LV_OBJ_FLAG_SCROLLABLE);
-  lv_obj_set_scroll_dir(card, LV_DIR_VER);
-  lv_obj_set_scrollbar_mode(card, LV_SCROLLBAR_MODE_OFF);
-  lv_obj_set_style_pad_bottom(card, 28, 0);
-  scroller(card);
+  snprintf(b, sizeof b, "%s " DOT " %d file%s", engine::torrent_dir(), (int)found.size(), found.size() == 1 ? "" : "s");
+  cap_line(s, b, col::SUB, PAD, top + 10, CW);
+  const int ct = top + 36;
+  hr(s, ct);
+  lv_obj_t *list = clear(s, 0, ct + 1, W, H - ct - 1);
+  lv_obj_add_flag(list, LV_OBJ_FLAG_SCROLLABLE);
+  lv_obj_set_scroll_dir(list, LV_DIR_VER);
+  lv_obj_set_scrollbar_mode(list, LV_SCROLLBAR_MODE_OFF);
+  lv_obj_set_style_pad_bottom(list, 40, 0);
+  scroller(list);
   if (found.empty()) {
-    lv_obj_t *d = text(card, "Put .torrent files in /torrents on the card, or add one from your phone.", &inter_14_500,
-                       theme::muted, 24, 60);
-    lv_obj_set_width(d, CW - 48);
-    lv_obj_set_style_text_align(d, LV_TEXT_ALIGN_CENTER, 0);
+    para(list, "Put .torrent files in /torrents on the card, or add one from your phone.", col::SUB, PAD, 24, CW);
     return;
   }
   for (size_t i = 0; i < found.size() && i < 100; i++) {
     const std::string path = std::string(engine::torrent_dir()) + "/" + found[i].name;
     const bool done = engine::added(path);
-    lv_obj_t *o = clear(card, 0, i * 52, CW, 52);
-    if (done) lv_obj_set_style_opa(o, 140, 0);
-    if (i) box(o, 0, 0, CW, 1, 0, 0x1A1D21);
-    icon(o, &ticon_file_20, theme::muted, 14, 16);
-    line(o, found[i].name.c_str(), &inter_15_600, theme::text, 46, 7, CW - 46 - 44);
+    lv_obj_t *o = clear(list, 0, i * 64, W, 64);
+    if (i) hr(o, 0);
+    line(o, found[i].name.c_str(), &inter_17_600, done ? col::DIM : col::INK, PAD, 11, CW - 34);
     char d[32];
     if (done) strlcpy(d, "Already added", sizeof d);
     else day(found[i].mtime, d, sizeof d);
-    line(o, d, &inter_13_500, theme::muted, 46, 27, CW - 46 - 44);
-    icon(o, done ? &ticon_check_18 : &ticon_right_18, theme::muted, CW - 12 - 18, 17);
+    cap_line(o, d, done ? col::DIM : col::SUB, PAD, 37, CW - 34);
+    icon(o, done ? &ticon_check_18 : &ticon_right_18, col::DIM, W - PAD - 18, 23);
     if (!done) on_click(o, pick_file, i);
   }
-  fade_bottom(s, PAD, H - 28, CW, 28);
+  fade_bottom(s, H - 40, 40);
 }
 
 static bool add_online;
@@ -153,11 +122,15 @@ void add(lv_obj_t *s) {
   add_online = web::connected();
   on_update(add_update);
   header(s, "Add torrent", back);
-  segment(s);
-  int top = 128;
+  static const char *const TABS[] = {"From a phone", "From the SD card"};
+  tabs(s, 64, TABS, nullptr, 2, add_sd, tab);
+  hr(s, 108);
+  int top = 109;
   if (!add_error.empty()) {
-    line(s, add_error.c_str(), &inter_13_500, ORANGE, PAD, top, CW);
-    top += 22;
+    lv_obj_t *e = para(s, add_error.c_str(), col::WARN, PAD, top + 10, CW);
+    lv_obj_update_layout(e);
+    top += 10 + lv_obj_get_height(e) + 6;
+    if (add_sd) hr(s, top);
   }
   if (add_sd) sd_card(s, top);
   else phone(s, top);
@@ -165,7 +138,7 @@ void add(lv_obj_t *s) {
 
 // ---- Waiting for a magnet link's file list ----
 
-static lv_obj_t *m_peers, *m_name;
+static lv_obj_t *m_peers, *m_peers_cap, *m_time, *m_name;
 static uint32_t m_since;
 static std::string m_gid;
 
@@ -183,9 +156,11 @@ static bool meta_update() {
   if (!torrent(t)) return true;  // its file list just came: the FileList note moves on
   const uint32_t s = (millis() - m_since) / 1000;
   char b[48];
-  snprintf(b, sizeof b, "From %d peer%s \xC2\xB7 %lu:%02lu", t.peers, t.peers == 1 ? "" : "s", (unsigned long)(s / 60),
-           (unsigned long)(s % 60));
+  snprintf(b, sizeof b, "%d", t.peers > 999 ? 999 : t.peers);
   lv_label_set_text(m_peers, b);
+  lv_obj_set_x(m_peers_cap, right_of(m_peers) + 10);
+  snprintf(b, sizeof b, "%lu:%02lu", (unsigned long)(s / 60), (unsigned long)(s % 60));
+  cap_set(m_time, b);
   lv_label_set_text(m_name, t.name.c_str());
   return true;
 }
@@ -196,14 +171,15 @@ void meta(lv_obj_t *s) {
     m_since = millis();
   }
   header(s, "New torrent", cancel, &ticon_x_22);
-  lv_obj_t *ring = box(s, (W - 72) / 2, 128, 72, 72, 36, PURPLE);
-  lv_obj_set_style_bg_color(ring, tint(PURPLE), 0);
-  lv_obj_t *i = icon(ring, &ticon_magnet_28, PURPLE, 0, 0);
-  lv_obj_center(i);
-  line(s, "Getting the file list", &inter_17_600, theme::text, PAD, 218, CW, LV_TEXT_ALIGN_CENTER);
-  m_peers = line(s, "", &inter_14_500, theme::muted, PAD, 244, CW, LV_TEXT_ALIGN_CENTER);
-  m_name = line(s, "", &inter_13_500, theme::muted, PAD + 14, 276, CW - 28, LV_TEXT_ALIGN_CENTER);
-  button(s, PAD, H - 18 - 52, CW, 52, "Download everything, skip choosing", nullptr, theme::text, Style::Plain, skip);
+  cap(s, "Getting the file list", col::ACC, PAD, 84, true);
+  m_time = cap_line(s, "", col::SUB, W - PAD - 80, 84, 80, LV_TEXT_ALIGN_RIGHT);
+  // How many peers it is asking, as the figure.
+  m_peers = text(s, "", &doto_130, col::INK, PAD, 118);
+  m_peers_cap = cap(s, "Peers", col::SUB, PAD, 118 + 91 - 14, true);
+  hr(s, 236);
+  m_name = line(s, "", &inter_17_600, col::INK, PAD, 252, CW);
+  para(s, "Once it comes you choose which files to download.", col::SUB, PAD, 282, CW);
+  button(s, 16, FOOT, W - 32, 60, "Skip, download it all", nullptr, col::INK, Style::Plain, skip);
   meta_update();
   on_update(meta_update);
 }

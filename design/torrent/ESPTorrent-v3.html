@@ -1,0 +1,355 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>ESPTorrent v3 Signal</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&family=Space+Grotesk:wght@500;600;700&family=Big+Shoulders+Display:wght@600;700;800&family=Doto:wght@700;900&family=JetBrains+Mono:wght@500;700&display=swap" rel="stylesheet">
+<style>
+:root{
+  --bg:#000; --ink:#F3F3EE; --sub:#8F939A; --dim:#565A61; --hair:#1F2124; --block:#17191B; --paused:#24272B;
+  --acc:#C6F135; --up:#7CC4FF; --warn:#FF6A3D;
+  --disp:"Space Grotesk",Inter,sans-serif; --ds:1; --dw:600; --dl:-.03em;
+  --mono:"JetBrains Mono",ui-monospace,Menlo,monospace;
+  --page:#0A0B0C;
+}
+body[data-face=condensed]{--disp:"Big Shoulders Display",Inter,sans-serif;--ds:1.22;--dw:700;--dl:-.005em}
+body[data-face=dot]{--disp:"Doto",monospace;--ds:1.02;--dw:900;--dl:-.04em}
+*{box-sizing:border-box}
+body{margin:0;background:var(--page);color:#C9CFD8;font-family:Inter,system-ui,sans-serif;font-variant-numeric:tabular-nums;-webkit-font-smoothing:antialiased}
+main{max-width:1240px;margin:0 auto;padding:32px 20px 80px}
+h1{font-size:30px;font-weight:600;color:var(--ink);margin:0 0 8px;letter-spacing:-.02em}
+.lede{max-width:740px;font-size:15px;line-height:1.6;color:var(--sub);margin:0}
+h2{font:500 13px var(--mono);letter-spacing:.12em;text-transform:uppercase;color:var(--sub);margin:48px 0 16px}
+.switch{position:sticky;top:0;z-index:5;background:rgba(10,11,12,.94);margin:20px -20px 0;padding:12px 20px;display:flex;flex-wrap:wrap;gap:8px 22px;align-items:center;font-size:13px;color:var(--sub);border-bottom:1px solid #16181b}
+.switch span{display:inline-flex;gap:6px;align-items:center}
+.switch button{font:inherit;font-weight:600;color:var(--ink);background:#16181b;border:1px solid #23262b;border-radius:6px;height:32px;padding:0 12px;cursor:pointer}
+.switch button[aria-pressed=true]{background:var(--acc);color:#000;border-color:var(--acc)}
+.decisions{display:grid;grid-template-columns:repeat(auto-fill,minmax(330px,1fr));gap:1px;background:var(--hair);border:1px solid var(--hair)}
+.d{background:var(--page);padding:16px 18px}
+.d b{display:block;color:var(--ink);font-size:15px;margin-bottom:6px}
+.d b em{font:700 13px var(--mono);font-style:normal;color:var(--acc);margin-right:10px}
+.d p{margin:0;font-size:13.5px;line-height:1.55;color:var(--sub)}
+.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(368px,1fr));gap:32px 24px}
+.shot{display:flex;flex-direction:column;gap:10px;min-width:0}
+.shot h3{margin:0;font-size:15px;font-weight:600;color:var(--ink)}
+.shot h3 small{font-weight:500;color:var(--sub);margin-left:6px}
+.shot p{margin:0;font-size:13px;line-height:1.5;color:var(--sub);max-width:368px}
+
+/* ---- The 368 x 448 panel, 1 CSS px = 1 panel px ---- */
+.scr{width:368px;height:448px;flex:none;background:var(--bg);color:var(--ink);border-radius:10px;outline:1px solid #1a1d22;overflow:hidden;position:relative}
+.scr *{position:absolute;margin:0}
+.scr svg,.web svg{fill:none;stroke:currentColor;stroke-width:2.2;stroke-linecap:square;stroke-linejoin:miter}
+.m{font:500 13px/16px var(--mono);letter-spacing:.07em;text-transform:uppercase;white-space:nowrap}
+.mb{font:700 13px/16px var(--mono);letter-spacing:.07em;text-transform:uppercase;white-space:nowrap}
+.t18{font-size:18px;font-weight:600;line-height:24px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.t20{font-size:20px;font-weight:600;line-height:26px}
+.n{font-family:var(--disp);font-weight:var(--dw);letter-spacing:var(--dl);line-height:1;white-space:nowrap}
+.sub{color:var(--sub)}.dim{color:var(--dim)}.acc{color:var(--acc)}.upc{color:var(--up)}.warn{color:var(--warn)}
+.hr{height:1px;background:var(--hair);left:0;width:368px}
+.vr{width:1px;background:var(--hair)}
+.handle{left:139px;top:440px;width:90px;height:4px;background:#3A3E44}
+.sq{width:48px;height:48px;border:1px solid #2A2D31;border-radius:4px;display:grid;place-items:center}
+.sq svg{position:static;width:22px;height:22px}
+.fab{width:56px;height:56px;border-radius:4px;display:grid;place-items:center;background:#1D1F22}
+.fab svg{position:static;width:24px;height:24px}
+.fab.pri{background:var(--acc);color:#000}
+.fab.pri svg{stroke-width:3}
+.tab{font:700 13px/44px var(--mono);letter-spacing:.07em;text-transform:uppercase;color:var(--dim);height:44px;top:0}
+.tab.on{color:var(--ink);box-shadow:inset 0 -2px 0 var(--acc)}
+.tab span{position:static;font-weight:500;margin-left:5px;color:var(--dim)}
+.row{left:0;width:368px;height:76px;border-top:1px solid var(--hair);overflow:hidden}
+.lay{left:0;top:0;width:368px;height:76px}
+.inv{left:0;top:0;height:76px;overflow:hidden;background:var(--c,var(--acc));color:#000}
+.inv .sub,.inv .acc{color:#000}
+.row .nm{left:20px;top:13px;width:240px}
+.row .mt{left:20px;top:44px}
+.row .pc{right:18px;top:20px;font-size:calc(36px*var(--ds))}
+.row .pc small{position:static;font:500 14px var(--mono);margin-left:2px}
+body[data-fill=tint] .inv{background:color-mix(in srgb,var(--c,var(--acc)) 24%,#000);color:var(--ink);box-shadow:inset 0 -3px 0 var(--c,var(--acc))}
+body[data-fill=tint] .inv .sub{color:var(--sub)}
+.blk{height:60px;display:flex;align-items:center;justify-content:center;gap:10px;font:700 16px var(--mono);letter-spacing:.08em;text-transform:uppercase;border-radius:4px;border:1px solid #2A2D31}
+.blk svg{position:static;width:22px;height:22px}
+.blk.pri{background:var(--acc);color:#000;border-color:var(--acc)}
+.bars{left:0;width:368px;display:flex;align-items:flex-end;gap:2px}
+.bars i{position:static;flex:1;background:var(--acc)}
+.fadeb{left:0;top:352px;width:368px;height:96px;background:linear-gradient(transparent,#000 72%)}
+.bx{width:28px;height:28px;border-radius:3px;border:2px solid #3A3E44}
+.bx.on{background:var(--acc);border-color:var(--acc);color:#000}
+.bx svg{left:3px;top:3px;width:18px;height:18px;stroke-width:3.4}
+
+/* ---- Web ---- */
+.webs{display:flex;flex-wrap:wrap;gap:32px 28px;align-items:flex-start}
+.web{background:#000;color:var(--ink);overflow:hidden;position:relative;outline:1px solid #1a1d22}
+.phone{width:390px;height:780px;border-radius:30px}
+.desk{width:1240px;height:760px;zoom:.63;border-radius:8px;display:grid;grid-template-columns:1fr 470px;grid-template-rows:176px 1fr}
+.web .m,.web .mb{position:static}
+.whero{grid-column:1/3;position:relative;border-bottom:1px solid var(--hair);padding:22px 28px;display:flex;gap:44px;align-items:flex-start}
+.whero .wb{position:absolute;left:0;right:0;bottom:0;height:120px;display:flex;align-items:flex-end;gap:3px;opacity:.2}
+.whero .wb i{flex:1;background:var(--acc)}
+.whero>div{position:relative}
+.wnum{font-family:var(--disp);font-weight:var(--dw);letter-spacing:var(--dl);line-height:1}
+.omni{margin-left:auto;width:430px;height:52px;border:1px solid #2A2D31;border-radius:4px;display:flex;align-items:center;gap:12px;padding:0 14px;color:var(--sub);font:500 13px var(--mono);letter-spacing:.04em;background:#000}
+.omni svg{width:20px;height:20px;flex:none}
+.omni kbd{margin-left:auto;font:inherit;border:1px solid #2A2D31;border-radius:3px;padding:3px 7px;color:var(--ink)}
+.wnav{display:flex;gap:26px;padding:0 28px;border-bottom:1px solid var(--hair);height:48px;align-items:center}
+.wnav .mb{color:var(--dim);line-height:48px}
+.wnav .mb.on{color:var(--ink);box-shadow:inset 0 -2px 0 var(--acc)}
+.wrow{position:relative;height:68px;border-bottom:1px solid var(--hair);overflow:hidden}
+.wrow .lay{position:absolute;inset:0;display:grid;grid-template-columns:1fr 110px 90px 80px;align-items:center;gap:12px;padding:0 28px;width:770px}
+.wrow .inv{position:absolute;left:0;top:0;height:68px;overflow:hidden;background:var(--c,var(--acc));color:#000}
+.wrow .inv .lay *{color:#000!important}
+body[data-fill=tint] .wrow .inv{background:color-mix(in srgb,var(--c,var(--acc)) 24%,#000);box-shadow:inset 0 -3px 0 var(--c,var(--acc))}
+body[data-fill=tint] .wrow .inv .lay *{color:inherit!important}
+.wrow b{font-size:16px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.wrow .m{color:var(--sub);text-align:right}
+.wrow .wnum{font-size:calc(30px*var(--ds));text-align:right}
+.wrow.sel{box-shadow:inset 4px 0 0 var(--ink)}
+.wdet{border-left:1px solid var(--hair);padding:24px 28px;grid-row:2}
+.wgrid{display:grid;grid-template-columns:1fr 1fr;border:1px solid var(--hair);margin:18px 0}
+.wgrid div{padding:12px 14px;border-bottom:1px solid var(--hair)}
+.wgrid div:nth-child(odd){border-right:1px solid var(--hair)}
+.wgrid div:nth-last-child(-n+2){border-bottom:0}
+.wgrid b{display:block;font-size:20px;margin-top:4px}
+.wact{display:flex;gap:8px}
+.wact span{flex:1;height:48px;border:1px solid #2A2D31;border-radius:4px;display:flex;align-items:center;justify-content:center;font:700 13px var(--mono);letter-spacing:.08em}
+.wact span.pri{background:var(--acc);color:#000;border-color:var(--acc)}
+.wfl{display:flex;align-items:center;gap:12px;height:44px;border-top:1px solid var(--hair);font-size:14.5px}
+.wfl i{width:18px;height:18px;border-radius:3px;background:var(--acc);flex:none}
+.wfl i.off{background:none;border:2px solid #3A3E44}
+.wfl span{flex:1}
+.ptab{position:absolute;left:0;right:0;bottom:0;height:72px;padding-bottom:14px;border-top:1px solid var(--hair);background:#000;display:flex;align-items:center;justify-content:space-around}
+</style>
+</head>
+<body data-face="grotesk" data-fill="solid">
+<main>
+<h1>ESPTorrent v3: “Signal”</h1>
+<p class="lede">The bolder take. It stops looking like a phone app shrunk onto a board and looks like an instrument: square, full-bleed, lime on black, numbers as the layout. Two switches change the mockups live; they are the two calls I need from you.</p>
+
+<div class="switch">
+  <span>Number face
+    <button data-k="face" data-v="grotesk" aria-pressed="true">Grotesk</button>
+    <button data-k="face" data-v="condensed">Condensed</button>
+    <button data-k="face" data-v="dot">Dot matrix</button></span>
+  <span>Progress fill
+    <button data-k="fill" data-v="solid" aria-pressed="true">Solid, text inverts</button>
+    <button data-k="fill" data-v="tint">Tinted</button></span>
+</div>
+
+<h2>What changed from v2</h2>
+<div class="decisions">
+  <div class="d"><b><em>01</em>Square and full-bleed</b><p>No cards, no pills. Rows run edge to edge and are divided by 1 px hairlines. It is the cheapest thing the board can draw: rounded corners are the slow part of LVGL's software renderer, and a hairline is one row of pixels.</p></div>
+  <div class="d"><b><em>02</em>The row is the progress bar</b><p>A downloading row is solid lime up to its percent, and the text on it turns black where the lime covers it. Only what is actually moving gets the colour; paused is dark grey, seeding and done are plain. On the board this is two labels and a clip box, no off-screen layer.</p></div>
+  <div class="d"><b><em>03</em>Three voices of type</b><p>A display face for numbers (36 to 150 px, digits only, so each size is a few KB of flash), Inter for names, and a monospace in capitals for labels and units. Flash has 2.7 MB spare; nothing needs the SD card.</p></div>
+  <div class="d"><b><em>04</em>Speed is the headline</b><p>Home opens on the download speed at 84 px over a full-width 60-second bar graph, drawn in one draw callback rather than 46 objects. It scrolls away with the list.</p></div>
+  <div class="d"><b><em>05</em>Solid lime has a price</b><p>AMOLED power follows lit area and brightness. A full lime row costs more than a tinted one, and a static bright block is what burns in. Standby after a minute (already there) covers burn-in; the Tinted switch shows the quieter option.</p></div>
+  <div class="d"><b><em>06</em>Web: a console, not a phone app</b><p>The same rows as a full-width table with size, time left and peers in columns, the speed graph as the page header, the selected torrent in a panel on the right. Dark only.</p></div>
+</div>
+
+<h2>The board, 368 × 448</h2>
+<div class="grid">
+
+<div class="shot"><h3>Torrents</h3>
+<div class="scr" id="home">
+  <div class="mb sub" style="left:20px;top:12px">21:40</div>
+  <div class="m sub" style="right:20px;top:12px">Wi-Fi · 78%</div>
+  <div class="m acc" style="left:20px;top:42px">↓ Down</div>
+  <div class="n" style="left:17px;top:58px;font-size:calc(84px*var(--ds))">2.4</div>
+  <div class="mb sub" style="left:20px;top:140px">MB/s</div>
+  <div class="m sub" style="left:232px;top:62px">↑ Up</div><div class="t20 upc" style="left:232px;top:78px">310 KB/s</div>
+  <div class="m sub" style="left:232px;top:112px">Free</div><div class="t20" style="left:232px;top:128px">21.4 GB</div>
+  <div class="bars" style="top:166px;height:44px" id="hb"></div>
+  <div style="left:0;top:210px;width:368px;height:44px">
+    <div class="tab on" style="left:20px">All<span>4</span></div><div class="tab" style="left:82px">Ongoing<span>2</span></div><div class="tab" style="left:184px">Done<span>1</span></div><div class="tab" style="left:258px">Stopped<span>1</span></div></div>
+  <div id="rows"></div>
+  <div class="fadeb"></div>
+  <div class="fab" style="left:232px;top:370px"><svg viewBox="0 0 24 24"><path d="M4 21v-7M4 10V3M12 21v-9M12 8V3M20 21v-5M20 12V3M2 14h4M10 8h4M18 16h4"/></svg></div>
+  <div class="fab pri" style="left:296px;top:370px"><svg viewBox="0 0 24 24"><path d="M5 12h14M12 5v14"/></svg></div>
+  <div class="handle"></div>
+</div>
+<p>The top of the list. Everything under the clock line scrolls.</p></div>
+
+<div class="shot"><h3>Torrents <small>scrolled</small></h3>
+<div class="scr">
+  <div class="mb sub" style="left:20px;top:12px">21:40</div>
+  <div class="m sub" style="right:20px;top:12px">↓ 2.4 MB/s</div>
+  <div style="left:0;top:34px;width:368px;height:44px">
+    <div class="tab on" style="left:20px">All<span>4</span></div><div class="tab" style="left:82px">Ongoing<span>2</span></div><div class="tab" style="left:184px">Done<span>1</span></div><div class="tab" style="left:258px">Stopped<span>1</span></div></div>
+  <div id="rows2"></div>
+  <div class="fadeb"></div>
+  <div class="fab" style="left:232px;top:370px"><svg viewBox="0 0 24 24"><path d="M4 21v-7M4 10V3M12 21v-9M12 8V3M20 21v-5M20 12V3M2 14h4M10 8h4M18 16h4"/></svg></div>
+  <div class="fab pri" style="left:296px;top:370px"><svg viewBox="0 0 24 24"><path d="M5 12h14M12 5v14"/></svg></div>
+  <div class="handle"></div>
+</div>
+<p>Four and a half torrents at 76 px each, against three and a half today. The speed moves up beside the clock once the headline is gone.</p></div>
+
+<div class="shot"><h3>One torrent</h3>
+<div class="scr">
+  <div class="sq" style="left:16px;top:14px"><svg viewBox="0 0 24 24"><path d="m15 18-6-6 6-6"/></svg></div>
+  <div class="mb acc" style="left:78px;top:30px">↓ Downloading</div>
+  <div class="sq" style="left:304px;top:14px"><svg viewBox="0 0 24 24"><path d="M5 12h.01M12 12h.01M19 12h.01" style="stroke-width:3.4;stroke-linecap:round"/></svg></div>
+  <div class="t18" style="left:20px;top:72px;width:328px">Sintel (2010) 4K</div>
+  <div class="n" style="left:14px;top:98px;font-size:calc(132px*var(--ds))">62<span class="sub" style="position:static;font-size:.3em;letter-spacing:0">%</span></div>
+  <div class="m sub" style="right:20px;top:112px">Left</div><div class="t20" style="right:20px;top:128px">4 min</div>
+  <div class="m sub" style="right:20px;top:166px">Done</div><div class="t20" style="right:20px;top:182px">2.4 <span class="sub" style="position:static;font-size:15px;font-weight:500">/ 3.9 GB</span></div>
+  <div style="left:0;top:226px;width:368px;height:12px;background:var(--block)"><div style="left:0;top:0;width:62%;height:12px;background:var(--acc)"></div></div>
+  <div class="hr" style="top:296px"></div><div class="vr" style="left:184px;top:238px;height:116px"></div>
+  <div class="m sub" style="left:20px;top:250px">↓ Down</div><div class="t20 acc" style="left:20px;top:266px">1.8 MB/s</div>
+  <div class="m sub" style="left:202px;top:250px">↑ Up</div><div class="t20 upc" style="left:202px;top:266px">96 KB/s</div>
+  <div class="m sub" style="left:20px;top:308px">Peers</div><div class="t20" style="left:20px;top:324px">12 <span class="sub" style="position:static;font-size:15px;font-weight:500">/ 48</span></div>
+  <div class="m sub" style="left:202px;top:308px">Files</div><div class="t20" style="left:202px;top:324px">4 <span class="sub" style="position:static;font-size:15px;font-weight:500">/ 9</span></div>
+  <div class="hr" style="top:354px"></div>
+  <div class="blk pri" style="left:16px;top:368px;width:164px"><svg viewBox="0 0 24 24"><path d="M8 5v14M16 5v14" style="stroke-width:3.4"/></svg>Pause</div>
+  <div class="blk" style="left:188px;top:368px;width:164px">Files</div>
+  <div class="handle"></div>
+</div>
+<p>The percent is the screen. A full-bleed bar under it, then a ruled 2 × 2 table. One lime block: the thing you most likely came to press.</p></div>
+
+<div class="shot"><h3>Choosing files</h3>
+<div class="scr">
+  <div class="sq" style="left:16px;top:14px"><svg viewBox="0 0 24 24"><path d="M18 6 6 18M6 6l12 12"/></svg></div>
+  <div class="mb" style="left:78px;top:30px">Choose files</div>
+  <div class="mb acc" style="right:22px;top:30px">All</div>
+  <div class="hr" style="top:76px"></div>
+  <div class="bx on" style="left:20px;top:94px"><svg viewBox="0 0 24 24"><path d="M20 6 9 17l-5-5"/></svg></div>
+  <div class="t18" style="left:62px;top:86px;width:200px">Sintel.2010.4K.mkv</div><div class="m sub" style="left:62px;top:112px">Video</div><div class="mb" style="right:20px;top:100px">3.6 GB</div>
+  <div class="hr" style="top:140px"></div>
+  <div class="bx on" style="left:20px;top:158px"><svg viewBox="0 0 24 24"><path d="M5 12h14"/></svg></div>
+  <div class="t18" style="left:62px;top:150px;width:200px">Subtitles /</div><div class="m sub" style="left:62px;top:176px">3 of 6 files</div><div class="mb" style="right:20px;top:164px">212 KB</div>
+  <div class="hr" style="top:204px"></div>
+  <div class="bx" style="left:20px;top:222px"></div>
+  <div class="t18 sub" style="left:62px;top:214px;width:200px">Extras /</div><div class="m dim" style="left:62px;top:240px">2 files</div><div class="m dim" style="right:20px;top:228px">310 MB</div>
+  <div class="hr" style="top:268px"></div>
+  <div class="bx" style="left:20px;top:286px"></div>
+  <div class="t18 sub" style="left:62px;top:288px;width:200px">readme.txt</div><div class="m dim" style="right:20px;top:292px">2 KB</div>
+  <div class="hr" style="top:332px"></div>
+  <div class="n" style="left:18px;top:366px;font-size:calc(40px*var(--ds))">3.6<span class="mb sub" style="position:static;margin-left:6px">GB</span></div>
+  <div class="m sub" style="left:20px;top:412px">4 of 9 · 21 GB free</div>
+  <div class="blk pri" style="left:188px;top:368px;width:164px"><svg viewBox="0 0 24 24"><path d="M12 5v14M19 12l-7 7-7-7" style="stroke-width:3"/></svg>Start</div>
+  <div class="handle"></div>
+</div>
+<p>64 px rows; the whole row toggles, a folder opens from its name.</p></div>
+
+<div class="shot"><h3>Settings</h3>
+<div class="scr">
+  <div class="sq" style="left:16px;top:14px"><svg viewBox="0 0 24 24"><path d="m15 18-6-6 6-6"/></svg></div>
+  <div class="mb" style="left:78px;top:30px">Settings</div>
+  <div class="m sub" style="left:20px;top:82px">SD card</div><div class="m sub" style="right:20px;top:82px">21.4 GB free</div>
+  <div class="n" style="left:18px;top:102px;font-size:calc(44px*var(--ds))">42.6<span class="mb sub" style="position:static;margin-left:6px">/ 64 GB</span></div>
+  <div style="left:0;top:156px;width:368px;height:12px;background:var(--block)"><div style="left:0;top:0;width:52%;height:12px;background:var(--acc)"></div><div style="left:calc(52% + 2px);top:0;width:14%;height:12px;background:#6D7178"></div></div>
+  <div class="hr" style="top:184px"></div>
+  <div class="t18" style="left:20px;top:204px">Speed limits</div><div class="m sub" style="right:20px;top:208px">↓ None  ↑ 500K</div>
+  <div class="hr" style="top:248px"></div>
+  <div class="t18" style="left:20px;top:268px">Seeding</div><div class="m sub" style="right:20px;top:272px">To ratio 1.0</div>
+  <div class="hr" style="top:312px"></div>
+  <div class="t18" style="left:20px;top:332px">Running at once</div><div class="m sub" style="right:20px;top:336px">2</div>
+  <div class="hr" style="top:376px"></div>
+  <div class="t18" style="left:20px;top:396px">Screen</div><div class="m sub" style="right:20px;top:400px">60% · 1 min</div>
+  <div class="fadeb" style="top:408px;height:40px"></div>
+  <div class="handle"></div>
+</div>
+<p>Ruled rows, values in the monospace. No chevrons: every row opens.</p></div>
+
+<div class="shot"><h3>Standby</h3>
+<div class="scr">
+  <div class="n" style="left:16px;top:60px;font-size:calc(124px*var(--ds));color:#9A9F96">21:40</div>
+  <div class="m dim" style="left:20px;top:196px">Mon 16 Nov</div>
+  <div class="m" style="left:20px;top:356px;color:#6F8527">↓ 2.4 MB/s</div>
+  <div class="m dim" style="right:20px;top:356px">62% · 4 min</div>
+  <div style="left:0;top:384px;width:368px;height:6px;background:#121314"><div style="left:0;top:0;width:62%;height:6px;background:#6F8527"></div></div>
+  <div class="m dim" style="left:20px;top:404px">1 downloading · 1 seeding</div>
+</div>
+<p>Dimmed, and shifting a few pixels each minute as now. Lime at about a third.</p></div>
+</div>
+
+<h2>The web page</h2>
+<div class="webs">
+<div class="shot"><h3>Phone</h3>
+<div class="web phone">
+  <div style="padding:22px 20px 0;position:relative;height:214px">
+    <div class="m acc">↓ Down</div>
+    <div class="wnum" style="font-size:calc(92px*var(--ds));margin:4px 0 0 -3px">2.4<span class="mb sub" style="margin-left:8px;letter-spacing:.07em">MB/s</span></div>
+    <div style="display:flex;gap:26px;margin-top:10px"><span class="m upc">↑ 310 KB/s</span><span class="m sub">21.4 GB free</span></div>
+    <div id="pb" style="position:absolute;left:0;right:0;bottom:0;height:44px;display:flex;align-items:flex-end;gap:2px"></div>
+  </div>
+  <div class="wnav" style="padding:0 20px;gap:20px;height:46px"><span class="mb on">All 4</span><span class="mb">Ongoing 2</span><span class="mb">Done 1</span><span class="mb">Stopped 1</span></div>
+  <div id="prows"></div>
+  <div class="fab pri" style="position:absolute;right:18px;bottom:90px;width:60px;height:60px;display:grid;place-items:center"><svg viewBox="0 0 24 24" style="width:26px;height:26px;stroke-width:3"><path d="M5 12h14M12 5v14"/></svg></div>
+  <div class="ptab"><span class="mb acc">Torrents</span><span class="mb dim">Files</span><span class="mb dim">Settings</span></div>
+</div>
+<p>The board's home, with room to breathe.</p></div>
+
+<div class="shot"><h3>Computer <small>shown at 63%</small></h3>
+<div class="web desk">
+  <div class="whero">
+    <div class="wb" id="db"></div>
+    <div><div class="m acc">↓ Down</div><div class="wnum" style="font-size:calc(104px*var(--ds));margin-left:-4px">2.4<span class="mb sub" style="margin-left:10px;letter-spacing:.07em">MB/s</span></div></div>
+    <div style="padding-top:26px"><div class="m sub">↑ Up</div><div class="wnum upc" style="font-size:calc(40px*var(--ds));margin-top:8px">310<span class="mb sub" style="margin-left:6px;letter-spacing:.07em">KB/s</span></div></div>
+    <div style="padding-top:26px"><div class="m sub">Free</div><div class="wnum" style="font-size:calc(40px*var(--ds));margin-top:8px">21.4<span class="mb sub" style="margin-left:6px;letter-spacing:.07em">GB</span></div></div>
+    <div class="omni"><svg viewBox="0 0 24 24"><path d="M5 12h14M12 5v14"/></svg>Paste a magnet, or drop a .torrent anywhere<kbd>⌘V</kbd></div>
+  </div>
+  <div style="grid-row:2">
+    <div class="wnav"><span class="mb on">All 4</span><span class="mb">Ongoing 2</span><span class="mb">Done 1</span><span class="mb">Stopped 1</span><span class="mb" style="margin-left:auto">Files</span><span class="mb">Settings</span></div>
+    <div id="drows"></div>
+  </div>
+  <div class="wdet">
+    <div class="mb acc">↓ Downloading</div>
+    <div style="font-size:22px;font-weight:600;margin:10px 0 2px">Sintel (2010) 4K</div>
+    <div class="wnum" style="font-size:calc(120px*var(--ds));margin-left:-5px">62<span class="sub" style="font-size:.3em;letter-spacing:0">%</span></div>
+    <div style="height:10px;background:var(--block);margin-top:12px"><div style="width:62%;height:10px;background:var(--acc)"></div></div>
+    <div class="wgrid"><div><span class="m sub">Left</span><b>4 min</b></div><div><span class="m sub">Done</span><b>2.4 / 3.9 GB</b></div><div><span class="m sub">↓ Down</span><b class="acc">1.8 MB/s</b></div><div><span class="m sub">Peers</span><b>12 / 48</b></div></div>
+    <div class="wact"><span class="pri">PAUSE</span><span>REMOVE</span></div>
+    <div class="m sub" style="margin:22px 0 8px">Files · 4 of 9</div>
+    <div class="wfl"><i></i><span>Sintel.2010.4K.mkv</span><span class="m sub" style="flex:none">71% · 3.6 GB</span></div>
+    <div class="wfl"><i></i><span>Subtitles /</span><span class="m sub" style="flex:none">212 KB</span></div>
+    <div class="wfl"><i class="off"></i><span class="sub">Extras /</span><span class="m dim" style="flex:none">310 MB</span></div>
+  </div>
+</div>
+<p style="max-width:780px">The header is the graph. Rows are the same bars as the board, with columns. Paste anywhere adds a magnet; arrow keys move, Space pauses.</p></div>
+</div>
+</main>
+<script>
+document.querySelectorAll('.switch button').forEach(b => b.onclick = () => {
+  document.body.dataset[b.dataset.k] = b.dataset.v;
+  document.querySelectorAll(`.switch button[data-k=${b.dataset.k}]`).forEach(x => x.setAttribute('aria-pressed', x === b));
+});
+const T = [
+  {n:'Sintel (2010) 4K', m:'2.4 / 3.9 GB · 4 min', p:62, r:'62', cols:['3.9 GB','4 MIN','12 PEERS']},
+  {n:'archlinux-2026.11.01-x86_64', m:'Getting file list · 3 peers', p:0, r:'··', acc:1, cols:['','','3 PEERS']},
+  {n:'ubuntu-24.04.1-desktop-amd64', m:'Seeding · ↑ 310 KB/s', p:0, r:'0.64', up:1, cols:['5.8 GB','↑ 310K','7 PEERS']},
+  {n:'Big Buck Bunny (2008) 1080p', m:'Paused · 214 / 690 MB', p:31, r:'31', c:'var(--paused)', off:1, cols:['690 MB','PAUSED','']},
+  {n:'Tears of Steel', m:'Done · 1.2 GB', p:0, r:'✓', off:1, cols:['1.2 GB','DONE','']},
+];
+function lay(t, w) {
+  const pc = /^\d+$/.test(t.r) ? `${t.r}<small>%</small>` : t.r;
+  return `<div class="lay" style="width:${w}px"><div class="t18 nm ${t.off ? 'sub' : ''}">${t.n}</div>
+    <div class="m mt ${t.acc ? 'acc' : t.up ? 'upc' : 'sub'}">${t.m}</div><div class="n pc ${t.up ? 'upc' : t.off ? 'sub' : ''}" ${t.up ? 'style="font-size:calc(26px*var(--ds));top:25px"' : ''}>${pc}</div></div>`;
+}
+function rows(el, top, n) {
+  el.innerHTML = T.slice(0, n).map((t, i) => `<div class="row" style="top:${top + i * 76}px;${t.c ? '--c:' + t.c : ''}">${lay(t, 368)}
+    ${t.p ? `<div class="inv ${t.off ? 'pz' : ''}" style="width:${t.p}%">${lay(t, 368)}</div>` : ''}</div>`).join('');
+}
+rows(document.getElementById('rows'), 254, 3);
+rows(document.getElementById('rows2'), 78, 5);
+function wlay(t, w, sel) {
+  return `<div class="lay" style="width:${w}px"><b class="${t.off ? 'sub' : ''}">${t.n}</b><span class="m">${t.cols[0]}</span><span class="m ${t.up ? 'upc' : ''}">${t.cols[1]}</span>
+    <span class="wnum ${t.up ? 'upc' : t.off ? 'sub' : t.acc ? 'acc' : ''}">${/^\d+$/.test(t.r) ? t.r + '<small style="font:500 13px var(--mono)">%</small>' : t.r}</span></div>`;
+}
+document.getElementById('drows').innerHTML = T.map((t, i) => `<div class="wrow ${i ? '' : 'sel'}" style="${t.c ? '--c:' + t.c : ''}">${wlay(t, 770)}
+  ${t.p ? `<div class="inv ${t.off ? 'pz' : ''}" style="width:${t.p}%">${wlay(t, 770)}</div>` : ''}</div>`).join('');
+const prow = t => `<div style="position:absolute;inset:0"><div class="t18" style="position:absolute;left:20px;top:14px;width:260px;${t.off ? 'color:var(--sub)' : ''}">${t.n}</div>
+  <div class="m ${t.acc ? 'acc' : t.up ? 'upc' : 'sub'}" style="position:absolute;left:20px;top:46px">${t.m}</div>
+  <div class="wnum ${t.up ? 'upc' : t.off ? 'sub' : ''}" style="position:absolute;right:20px;top:22px;font-size:calc(${t.up ? 26 : 36}px*var(--ds))">${/^\d+$/.test(t.r) ? t.r + '<small style="font:500 14px var(--mono)">%</small>' : t.r}</div></div>`;
+document.getElementById('prows').innerHTML = T.map(t => `<div class="wrow" style="height:80px;${t.c ? '--c:' + t.c : ''}">${prow(t)}
+  ${t.p ? `<div class="inv ${t.off ? 'pz' : ''}" style="height:80px;width:${t.p}%"><div style="position:absolute;left:0;top:0;width:390px;height:80px" class="inv-in">${prow(t)}</div></div>` : ''}</div>`).join('');
+document.querySelectorAll('.inv-in *').forEach(e => e.style.color = '');
+const st = document.createElement('style');
+st.textContent = 'body[data-fill=solid] .inv:not(.pz) .inv-in *{color:#000!important} .inv.pz, .inv.pz *{color:var(--sub)!important}';
+document.head.append(st);
+const H = [8,10,9,14,12,18,22,20,26,24,30,28,34,31,36,33,38,40,35,37,39,36,41,38,42,40,37,43,41,44,40,42,39,43,41,38,42,44,40,43,41,39,42,44,41,43];
+const bars = (id, k, o) => document.getElementById(id).innerHTML = H.map((h, i) => `<i style="height:${Math.round(h * k)}px;${o ? `opacity:${(.3 + .7 * i / H.length).toFixed(2)}` : ''}"></i>`).join('');
+bars('hb', 1, 1); bars('pb', 1, 1); bars('db', 2.7, 0);
+</script>
+</body>
+</html>

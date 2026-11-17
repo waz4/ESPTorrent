@@ -16,7 +16,7 @@ static std::vector<bool> orig;  // the selection as it was, to tell whether Done
 static bool loaded = false, load_failed = false;
 static std::string folder;      // "" for the top, else "Extras/Concept art"
 static constexpr int MAX_ROWS = 150;
-static constexpr uint32_t BLUE = 0x46B4FF, ORANGE = 0xFF8F45, TEAL = 0x4FD1C5;
+static constexpr int ROW = 64;
 
 void files_reset() {
   fl.clear();
@@ -156,11 +156,11 @@ static void finish(int) {
   show(Screen::Detail);
 }
 
-static void row(lv_obj_t *card, int i, int y, bool progress) {
+static void row(lv_obj_t *list, int i, int y, bool progress) {
   const Row &r = rows[i];
-  lv_obj_t *o = clear(card, 0, y, CW, 52);
+  lv_obj_t *o = clear(list, 0, y, W, ROW);
   on_click(o, open_row, i);
-  if (y > 0) box(o, 0, 0, CW, 1, 0, 0x1A1D21);
+  if (y > 0) hr(o, 0);
 
   bool on, part = false;
   int64_t size, done;
@@ -175,47 +175,47 @@ static void row(lv_obj_t *card, int i, int y, bool progress) {
     size = fl[r.file].length;
     done = fl[r.file].completed;
   }
-  // The box, with its own wider target.
-  lv_obj_t *hit = clear(o, 0, 0, 72, 52);
-  on_click(hit, toggle_row, i);
-  lv_obj_t *b = box(hit, 14, 14, 24, 24, 7, part ? 0 : BLUE);
-  lv_obj_set_style_border_width(b, 2, 0);
-  lv_obj_set_style_border_color(b, c(on ? BLUE : 0x3A404A), 0);
-  if (part) lv_obj_set_style_bg_color(b, tint(BLUE), 0);
-  if (!on) lv_obj_set_style_bg_opa(b, LV_OPA_TRANSP, 0);
+  // The box, with its own wider target (on a folder the rest of the row opens it).
+  lv_obj_t *hit = clear(o, 0, 0, 62, ROW);
+  on_click(hit, toggle_row, i, false);
+  lv_obj_t *b = clear(hit, PAD, 18, 28, 28);
+  lv_obj_set_style_radius(b, 3, 0);
   if (on) {
-    lv_obj_t *m = icon(b, part ? &ticon_minus_16 : &ticon_tick_16, part ? BLUE : 0x000000, 0, 0);
+    lv_obj_set_style_bg_color(b, c(col::ACC), 0);
+    lv_obj_set_style_bg_opa(b, LV_OPA_COVER, 0);
+    lv_obj_t *m = icon(b, part ? &ticon_minus_18 : &ticon_tick_18, 0x000000, 0, 0);
     lv_obj_center(m);
+  } else {
+    lv_obj_set_style_border_width(b, 2, 0);
+    lv_obj_set_style_border_color(b, c(0x3A3E44), 0);
   }
 
   const char *nm = r.dir ? r.name.c_str() : last_part(fl[r.file].path);
-  const bool film = !r.dir && (strstr(nm, ".mkv") || strstr(nm, ".mp4") || strstr(nm, ".mov") || strstr(nm, ".avi"));
-  icon(o, r.dir ? &ticon_folder_20 : film ? &ticon_film_20 : &ticon_file_20, r.dir ? 0xFFC14D : theme::muted, 50, 16);
-
   char b2[48], sz[16];
   fmt_bytes(sz, sizeof sz, (double)size);
-  const int right = r.dir ? 34 : 0;  // a folder's chevron
-  const int name_w = CW - 82 - 12 - right - (progress ? 52 : (r.dir ? 0 : 70));
-  const uint32_t name_col = on ? theme::text : theme::muted;
+  const int right = r.dir ? 26 : 0;  // a folder's chevron
+  const int rx = W - PAD - right, name_w = rx - 62 - 92;
+  const uint32_t name_col = on ? col::INK : col::SUB, sub_col = on ? col::SUB : col::DIM;
   if (progress && on) {
-    line(o, nm, &inter_15_600, name_col, 82, 9, name_w);
+    line(o, nm, &inter_17_600, name_col, 62, 11, name_w + 30);
     const bool full = size > 0 && done >= size;
-    bar(o, 82, 34, name_w, 4, permille(done, size), full ? TEAL : BLUE);
-    if (full) icon(o, &ticon_check_18, TEAL, CW - 12 - right - 18 - 8, 17);
+    bar(o, 62, 42, name_w + 30, 4, permille(done, size), full ? col::SUB : col::ACC);
+    if (full) icon(o, &ticon_check_20, col::SUB, rx - 20, 22);
     else {
       snprintf(b2, sizeof b2, "%d%%", permille(done, size) / 10);
-      line(o, b2, &inter_13_500, theme::muted, CW - 12 - right - 48, 18, 48, LV_TEXT_ALIGN_RIGHT);
+      cap_line(o, b2, col::INK, rx - 52, 24, 52, LV_TEXT_ALIGN_RIGHT, true);
     }
   } else if (r.dir) {
     const Sum s = sum(r.key);
-    line(o, nm, &inter_15_600, name_col, 82, 7, name_w);
-    snprintf(b2, sizeof b2, "%d files \xC2\xB7 %s", s.files, sz);
-    line(o, b2, &inter_13_500, theme::muted, 82, 27, name_w);
+    line(o, nm, &inter_17_600, name_col, 62, 11, name_w);
+    snprintf(b2, sizeof b2, "%d of %d files", s.on, s.files);
+    cap_line(o, b2, sub_col, 62, 37, name_w);
+    cap_line(o, sz, sub_col, rx - 84, 24, 84, LV_TEXT_ALIGN_RIGHT, on);
   } else {
-    line(o, nm, &inter_15_600, name_col, 82, 16, name_w);
-    line(o, sz, &inter_13_500, theme::muted, CW - 12 - 70, 18, 70, LV_TEXT_ALIGN_RIGHT);
+    line(o, nm, &inter_17_600, name_col, 62, 20, name_w);
+    cap_line(o, sz, sub_col, rx - 84, 24, 84, LV_TEXT_ALIGN_RIGHT, on);
   }
-  if (r.dir) icon(o, &ticon_right_18, theme::muted, CW - 12 - 18, 17);
+  if (r.dir) icon(o, &ticon_right_18, col::DIM, W - PAD - 18, 23);
 }
 
 // A magnet's file list note can come before the snapshot has its download:
@@ -252,9 +252,10 @@ void files(lv_obj_t *s) {
   const bool progress = !picking && have && t.state != engine::State::Metadata;
 
   const char *title = !folder.empty() ? last_part(folder) : picking ? (have ? t.name.c_str() : "New torrent") : "Files";
-  header(s, title, back, (picking && folder.empty()) ? &ticon_x_22 : &ticon_left_22, CW - 54 - 70);
-  lv_obj_t *allb = box(s, W - PAD - 60, 16, 60, 44, 22, theme::surface2);
-  center(allb, "All", &inter_14_600, BLUE);
+  header(s, title, back, (picking && folder.empty()) ? &ticon_x_22 : &ticon_left_22, W - 78 - 16 - 64 - 8);
+  lv_obj_t *allb = clear(s, W - 16 - 64, 14, 64, 48);
+  center(allb, "ALL", &mono_14_700, col::ACC);
+  lv_obj_set_ext_click_area(allb, 10);
   on_click(allb, all);
 
   // Where we are.
@@ -262,55 +263,53 @@ void files(lv_obj_t *s) {
   if (picking && folder.empty()) {
     char f[16];
     fmt_bytes(f, sizeof f, (double)snap.sd_free);
-    snprintf(crumb, sizeof crumb, "Saves to %s \xC2\xB7 %s free", engine::download_dir(), f);
-    icon(s, &ticon_sd_16, theme::muted, PAD, 72);
+    snprintf(crumb, sizeof crumb, "To %s " DOT " %s free", engine::download_dir(), f);
   } else {
     snprintf(crumb, sizeof crumb, "%s%s%s", have ? t.name.c_str() : "", folder.empty() ? "" : " / ", folder.c_str());
-    icon(s, &ticon_folder_16, theme::muted, PAD, 72);
   }
-  line(s, crumb, &inter_13_500, theme::muted, PAD + 22, 71, CW - 22);
+  cap_line(s, crumb, col::SUB, PAD, 70, CW);
 
-  const int top = 100, bottom = H - 18 - 52 - 10;
-  lv_obj_t *card = box(s, PAD, top, CW, bottom - top, 18, theme::surface);
-  lv_obj_set_style_clip_corner(card, true, 0);
-  lv_obj_add_flag(card, LV_OBJ_FLAG_SCROLLABLE);
-  lv_obj_set_scroll_dir(card, LV_DIR_VER);
-  lv_obj_set_scrollbar_mode(card, LV_SCROLLBAR_MODE_OFF);
-  scroller(card);
-  if (load_failed || fl.empty()) {
-    lv_obj_t *m = center(card, load_failed ? "Could not read the file list." : "No files yet.", &inter_14_500, theme::muted);
-    (void)m;
-  }
+  const int top = 94, bottom = FOOT - 10;
+  hr(s, top);
+  lv_obj_t *list = clear(s, 0, top + 1, W, bottom - top - 1);
+  lv_obj_add_flag(list, LV_OBJ_FLAG_SCROLLABLE);
+  lv_obj_set_scroll_dir(list, LV_DIR_VER);
+  lv_obj_set_scrollbar_mode(list, LV_SCROLLBAR_MODE_OFF);
+  scroller(list);
+  if (load_failed || fl.empty())
+    line(list, load_failed ? "Could not read the file list." : "No files yet.", &inter_15_500, col::SUB, PAD, 28, CW);
   const int n = rows.size() < (size_t)MAX_ROWS ? rows.size() : MAX_ROWS;
-  for (int i = 0; i < n; i++) row(card, i, i * 52, progress);
+  for (int i = 0; i < n; i++) row(list, i, i * ROW, progress);
   if ((int)rows.size() > n) {
     char b[40];
     snprintf(b, sizeof b, "and %d more", (int)rows.size() - n);
-    line(card, b, &inter_13_500, theme::muted, 0, n * 52 + 16, CW, LV_TEXT_ALIGN_CENTER);
+    cap_line(list, b, col::SUB, PAD, n * ROW + 20, CW);
   }
+  hr(s, bottom);
 
-  // The totals and Done / Start.
+  // What is picked, in dot matrix, and Done / Start.
   const Sum all_ = sum("");
   const int64_t ps = picked_size();
-  char a[24], b[64], tot[16];
-  fmt_bytes(a, sizeof a, (double)ps);
-  snprintf(b, sizeof b, "%s picked", a);
-  text(s, b, &inter_15_600, theme::text, PAD, H - 18 - 48);
-  fmt_bytes(tot, sizeof tot, (double)all_.size);
-  snprintf(b, sizeof b, "%d of %d files \xC2\xB7 of %s", all_.on, all_.files, tot);
-  line(s, b, &inter_13_500, theme::muted, PAD, H - 18 - 26, 180);
+  char num[8], b[64];
+  const char *unit;
+  fig_bytes((double)ps, num, sizeof num, &unit);
+  lv_obj_t *total = text(s, num, &doto_60, col::INK, PAD, FOOT - 2);
+  cap(s, unit, col::SUB, right_of(total) + 6, FOOT + 25, true);
   const bool none = all_.on == 0;
-  if (picking) {
-    const bool too_big = ps > (int64_t)snap.sd_free;
-    if (too_big)
-      button(s, W - PAD - 150, H - 18 - 52, 150, 52, "Too big", nullptr, ORANGE, Style::Tint, finish);
-    else
-      button(s, W - PAD - 140, H - 18 - 52, 140, 52, "Start", &ticon_down_20, none ? theme::selected : BLUE,
-             none ? Style::Plain : Style::Solid, finish);
+  const bool too_big = picking && ps > (int64_t)snap.sd_free;
+  if (too_big) {
+    char f[16];
+    fmt_bytes(f, sizeof f, (double)snap.sd_free);
+    snprintf(b, sizeof b, "Only %s free", f);
   } else {
-    button(s, W - PAD - 120, H - 18 - 52, 120, 52, "Done", nullptr, none ? theme::muted : BLUE,
-           none ? Style::Plain : Style::Tint, finish);
+    snprintf(b, sizeof b, "%d of %d files", all_.on, all_.files);
   }
+  cap_line(s, b, too_big ? col::WARN : col::SUB, PAD, FOOT + 46, 160);
+  const int bx = 188, bw = W - 16 - bx;
+  if (too_big) button(s, bx, FOOT, bw, 60, "Too big", nullptr, col::WARN, Style::Tint, finish);
+  else if (none) button(s, bx, FOOT, bw, 60, picking ? "Start" : "Done", nullptr, col::DIM, Style::Plain, finish);
+  else if (picking) button(s, bx, FOOT, bw, 60, "Start", &ticon_down_22, col::ACC, Style::Solid, finish);
+  else button(s, bx, FOOT, bw, 60, "Done", nullptr, col::ACC, Style::Solid, finish);
 }
 
 }  // namespace tui

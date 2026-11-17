@@ -18,6 +18,9 @@ void begin();
 // hardware long press that powers off does not also count as one).
 Event poll();
 
+// Whether BOOT is down now (settled), for a combination with PWR.
+bool boot_held();
+
 // Bring-up: log every raw level change of both keys, before the debounce ("b" over USB).
 void trace(bool on);
 bool tracing();

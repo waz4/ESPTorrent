@@ -13,6 +13,7 @@
 #include <esp_heap_caps.h>
 #include <lvgl.h>
 
+#include "auth.h"
 #include "engine.h"
 #include "hal/board.h"
 #include "hal/buttons.h"
@@ -79,7 +80,14 @@ static void serial_commands() {
     else if (n == 1 && line[0] == 'f') display::benchmark(10);  // full redraws of what is showing, timed
     else if (n == 1 && line[0] == 'P') tui::key_pwr();          // test: as the PWR key
     else if (n == 1 && line[0] == 'K') tui::key_boot();         // test: as the BOOT key
+    else if (n == 1 && line[0] == 'C') tui::key_combo();        // test: as PWR pressed with BOOT held
     else if (n == 1 && line[0] == 'G') big_test();  // test: files past 2 GiB, a 3 GiB torrent
+    else if (n > 1 && line[0] == 'U') {  // "U<password>": out of lockdown without the network
+      if (auth::check(line + 1) == auth::Result::Ok) {
+        settings::set_lockdown(false);
+        tui::lockdown(false);
+      } else Serial.println("[lockdown] wrong password");
+    }
     else if (n > 1 && line[0] == 'm') engine::add_magnet(line + 1, true, true);
     else if (n > 2 && line[0] == 't' && sscanf(line + 1, "%d,%d", &tap_x, &tap_y) == 2) {
       tap_at = {tap_x, tap_y};
@@ -144,7 +152,10 @@ void loop() {
   power::tick();
   switch (buttons::poll()) {
     case buttons::Event::Boot: tui::key_boot(); break;
-    case buttons::Event::Pwr: tui::key_pwr(); break;
+    case buttons::Event::Pwr:
+      if (buttons::boot_held()) tui::key_combo();  // BOOT held, PWR pressed: where the web page is
+      else tui::key_pwr();
+      break;
     default: break;
   }
   uint32_t wait = lv_timer_handler();

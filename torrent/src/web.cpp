@@ -6,6 +6,7 @@
 #include <dirent.h>
 #include <esp_heap_caps.h>
 #include <esp_http_server.h>
+#include <esp_rom_crc.h>
 #include <esp_sntp.h>
 
 #include <fcntl.h>
@@ -42,6 +43,7 @@ static constexpr size_t MAX_TORRENT = 4 * 1024 * 1024;
 
 static std::mutex lock;
 static bool settings_waiting = false;
+static std::atomic<int> lock_wanted{-1};  // -1: nothing asked; 0, 1: for tick() to carry out
 static settings::Values settings_new;
 
 // ---- Small helpers -------------------------------------------------------------
@@ -182,8 +184,8 @@ static esp_err_t api_state(httpd_req_t *r) {
     o += b;
   }
   const settings::Values &v = settings::v;
-  snprintf(b, sizeof b, "],\"settings\":{\"down\":%d,\"up\":%d,\"night\":%s,\"seed\":%d,\"running\":%d}}", v.down, v.up,
-           v.night ? "true" : "false", v.seed, v.running);
+  snprintf(b, sizeof b, "],\"settings\":{\"down\":%d,\"up\":%d,\"night\":%s,\"seed\":%d,\"running\":%d},\"locked\":%s}", v.down, v.up,
+           v.night ? "true" : "false", v.seed, v.running, settings::lockdown() ? "true" : "false");
   o += b;
   return send_json(r, o);
 }
@@ -418,6 +420,282 @@ static esp_err_t api_download(httpd_req_t *r, const std::string &query) {
   return ESP_OK;
 }
 
+// ---- A whole folder, as one ZIP -----------------------------------------------------
+//
+// Stored, not compressed (films and archives do not shrink, and the chip has no
+// time for it), and written straight to the phone as the files are read: each
+// file's CRC goes after its bytes (a data descriptor), and the list of files at
+// the end. Sizes come from the card first, so the answer has a Content-Length
+// and the browser shows how far along it is. ZIP64 fields only where a size or
+// a place in the archive passes 4 GB. Files aria2 is still writing are left out.
+
+struct ZipEntry {
+  std::string path;  // on the card
+  std::string name;  // in the archive, '/' between folders
+  uint64_t size, offset;
+  uint32_t crc;
+  uint16_t dos_time, dos_date;
+  bool big() const { return size >= 0xFFFFFFFFull; }
+  bool far() const { return offset >= 0xFFFFFFFFull; }
+};
+static constexpr size_t ZIP_MAX_FILES = 3000;
+
+static void le16(std::string &o, uint16_t v) { o.append((const char *)&v, 2); }
+static void le32(std::string &o, uint32_t v) { o.append((const char *)&v, 4); }
+static void le64(std::string &o, uint64_t v) { o.append((const char *)&v, 8); }
+
+static void zip_local(std::string &o, const ZipEntry &e) {
+  le32(o, 0x04034b50);
+  le16(o, e.big() ? 45 : 20);
+  le16(o, 0x0808);  // sizes and CRC follow the data; names are UTF-8
+  le16(o, 0);       // stored
+  le16(o, e.dos_time);
+  le16(o, e.dos_date);
+  le32(o, 0);
+  le32(o, e.big() ? 0xFFFFFFFF : 0);
+  le32(o, e.big() ? 0xFFFFFFFF : 0);
+  le16(o, e.name.size());
+  le16(o, e.big() ? 20 : 0);
+  o += e.name;
+  if (e.big()) {
+    le16(o, 1);
+    le16(o, 16);
+    le64(o, 0);
+    le64(o, 0);
+  }
+}
+static void zip_descriptor(std::string &o, const ZipEntry &e) {
+  le32(o, 0x08074b50);
+  le32(o, e.crc);
+  if (e.big()) {
+    le64(o, e.size);
+    le64(o, e.size);
+  } else {
+    le32(o, e.size);
+    le32(o, e.size);
+  }
+}
+static void zip_central(std::string &o, const ZipEntry &e) {
+  const int extra = (e.big() ? 16 : 0) + (e.far() ? 8 : 0);
+  le32(o, 0x02014b50);
+  le16(o, 0x0300 | 45);  // made on Unix
+  le16(o, extra ? 45 : 20);
+  le16(o, 0x0808);
+  le16(o, 0);
+  le16(o, e.dos_time);
+  le16(o, e.dos_date);
+  le32(o, e.crc);
+  le32(o, e.big() ? 0xFFFFFFFF : e.size);
+  le32(o, e.big() ? 0xFFFFFFFF : e.size);
+  le16(o, e.name.size());
+  le16(o, extra ? extra + 4 : 0);
+  le16(o, 0);
+  le16(o, 0);
+  le16(o, 0);
+  le32(o, 0100644u << 16);
+  le32(o, e.far() ? 0xFFFFFFFF : e.offset);
+  o += e.name;
+  if (extra) {
+    le16(o, 1);
+    le16(o, extra);
+    if (e.big()) {
+      le64(o, e.size);
+      le64(o, e.size);
+    }
+    if (e.far()) le64(o, e.offset);
+  }
+}
+static void zip_end(std::string &o, size_t count, uint64_t dir_at, uint64_t dir_size) {
+  const bool z64 = count >= 0xFFFF || dir_at >= 0xFFFFFFFFull || dir_size >= 0xFFFFFFFFull;
+  if (z64) {
+    le32(o, 0x06064b50);
+    le64(o, 44);
+    le16(o, 45);
+    le16(o, 45);
+    le32(o, 0);
+    le32(o, 0);
+    le64(o, count);
+    le64(o, count);
+    le64(o, dir_size);
+    le64(o, dir_at);
+    le32(o, 0x07064b50);
+    le32(o, 0);
+    le64(o, dir_at + dir_size);
+    le32(o, 1);
+  }
+  le32(o, 0x06054b50);
+  le16(o, 0);
+  le16(o, 0);
+  le16(o, z64 ? 0xFFFF : count);
+  le16(o, z64 ? 0xFFFF : count);
+  le32(o, z64 ? 0xFFFFFFFF : dir_size);
+  le32(o, z64 ? 0xFFFFFFFF : dir_at);
+  le16(o, 0);
+}
+
+// Every finished file under dir, folders first walked in name order. False when there are too many.
+static bool zip_walk(const std::string &dir, const std::string &prefix, std::vector<ZipEntry> &out, int depth = 0) {
+  DIR *d = opendir(dir.c_str());
+  if (!d) return true;
+  std::vector<std::string> names, control;
+  while (dirent *e = readdir(d)) {
+    const std::string n = e->d_name;
+    if (n.empty() || n[0] == '.') continue;
+    if (ends_with(n, ".aria2")) control.push_back(n.substr(0, n.size() - 6));
+    else names.push_back(n);
+  }
+  closedir(d);
+  std::sort(names.begin(), names.end(), [](const std::string &a, const std::string &b) { return strcasecmp(a.c_str(), b.c_str()) < 0; });
+  for (const std::string &n : names) {
+    if (std::find(control.begin(), control.end(), n) != control.end()) continue;  // still downloading
+    const std::string p = dir + "/" + n;
+    struct stat st;
+    if (stat(p.c_str(), &st) != 0) continue;
+    if (S_ISDIR(st.st_mode)) {
+      if (depth < 12 && !zip_walk(p, prefix + n + "/", out, depth + 1)) return false;
+      continue;
+    }
+    if (out.size() >= ZIP_MAX_FILES) return false;
+    const int64_t big = a2big_size(p.c_str());
+    ZipEntry e;
+    e.path = p;
+    e.name = prefix + n;
+    e.size = big >= 0 ? (uint64_t)big : (uint64_t)(unsigned long)st.st_size;
+    e.offset = 0;
+    e.crc = 0;
+    struct tm t;
+    const time_t mt = st.st_mtime;
+    localtime_r(&mt, &t);
+    const int year = t.tm_year + 1900 < 1980 ? 1980 : t.tm_year + 1900;
+    e.dos_time = (t.tm_hour << 11) | (t.tm_min << 5) | (t.tm_sec / 2);
+    e.dos_date = ((year - 1980) << 9) | ((t.tm_mon + 1) << 5) | t.tm_mday;
+    out.push_back(e);
+  }
+  return true;
+}
+
+struct ZipJob {
+  httpd_req_t *req;
+  std::string dir, name;
+};
+
+static void zip_task(void *arg) {
+  ZipJob *j = (ZipJob *)arg;
+  std::vector<ZipEntry> files;
+  const bool fits = zip_walk(j->dir, j->name + "/", files);
+  // Where each file starts, and how long the whole archive is.
+  uint64_t at = 0, dir_size = 0;
+  std::string h;
+  for (ZipEntry &e : files) {
+    e.offset = at;
+    at += 30 + e.name.size() + (e.big() ? 20 : 0) + e.size + (e.big() ? 24 : 16);
+  }
+  for (const ZipEntry &e : files) {
+    h.clear();
+    zip_central(h, e);
+    dir_size += h.size();
+  }
+  h.clear();
+  zip_end(h, files.size(), at, dir_size);
+  const uint64_t total = at + dir_size + h.size();
+
+  char *buf = (char *)heap_caps_malloc(SEND_CHUNK, MALLOC_CAP_SPIRAM);
+  bool sent;
+  if (!fits || files.empty() || !buf) {
+    const char *why = !fits ? "{\"error\":\"Too many files in that folder for one download.\"}"
+                            : "{\"error\":\"Nothing in that folder has finished downloading.\"}";
+    char line[160];
+    snprintf(line, sizeof line, "HTTP/1.1 %s\r\nContent-Type: application/json\r\nContent-Length: %u\r\n\r\n",
+             !fits ? "413 Payload Too Large" : "404 Not Found", (unsigned)strlen(why));
+    h = line;
+    h += why;
+    sent = send_all(j->req, h.data(), h.size());
+    files.clear();
+  } else {
+    char line[96];
+    h = "HTTP/1.1 200 OK\r\n";
+    snprintf(line, sizeof line, "Content-Length: %llu\r\n", (unsigned long long)total);
+    h += line;
+    h += "Content-Type: application/zip\r\nCache-Control: no-store\r\nX-Content-Type-Options: nosniff\r\n";
+    disposition(h, j->name + ".zip");
+    h += "\r\n";
+    sent = send_all(j->req, h.data(), h.size());
+  }
+  bool whole = sent;
+  for (ZipEntry &e : files) {
+    if (!whole) break;
+    h.clear();
+    zip_local(h, e);
+    whole = send_all(j->req, h.data(), h.size());
+    const int f = whole ? a2big_open(e.path.c_str(), O_RDONLY, 0) : -1;
+    uint64_t left = e.size;
+    uint32_t crc = 0;
+    while (whole && f >= 0 && left > 0) {
+      const size_t want = left < SEND_CHUNK ? (size_t)left : SEND_CHUNK;
+      const ssize_t got = a2big_read(f, buf, want);
+      if (got <= 0) break;
+      crc = esp_rom_crc32_le(crc, (const uint8_t *)buf, got);
+      whole = send_all(j->req, buf, got);
+      left -= got;
+    }
+    if (f >= 0) a2big_close(f);
+    if (left > 0) whole = false;  // it changed under us, or could not be read: the lengths no longer hold
+    e.crc = crc;
+    if (whole) {
+      h.clear();
+      zip_descriptor(h, e);
+      whole = send_all(j->req, h.data(), h.size());
+    }
+  }
+  if (whole && !files.empty()) {
+    h.clear();
+    for (const ZipEntry &e : files) {
+      zip_central(h, e);
+      if (h.size() > 8192) {
+        whole = whole && send_all(j->req, h.data(), h.size());
+        h.clear();
+      }
+    }
+    zip_end(h, files.size(), at, dir_size);
+    whole = whole && send_all(j->req, h.data(), h.size());
+  }
+  heap_caps_free(buf);
+  if (!whole) httpd_sess_trigger_close(server, httpd_req_to_sockfd(j->req));
+  httpd_req_async_handler_complete(j->req);
+  Serial.printf("[web] zip %s: %u files, %llu bytes%s\n", j->name.c_str(), (unsigned)files.size(),
+                (unsigned long long)total, whole ? "" : " (cut short)");
+  delete j;
+  sending--;
+  vTaskDelete(nullptr);
+}
+
+static esp_err_t api_zip(httpd_req_t *r, const std::string &query) {
+  if (!engine::sd_ok()) return fail(r, "503 Service Unavailable", "The board has no SD card.");
+  std::string rel;
+  field(query, "path", rel);
+  const std::string dir = card_path(rel);
+  struct stat st;
+  if (dir.empty() || (dir != "/sd" && (stat(dir.c_str(), &st) != 0 || !S_ISDIR(st.st_mode))))
+    return fail(r, "404 Not Found", "That folder is not on the card.");
+  if (++sending > MAX_SENDING) {
+    sending--;
+    return fail(r, "503 Service Unavailable", "Two downloads are running already. Try again when one is done.");
+  }
+  httpd_req_t *copy = nullptr;
+  if (httpd_req_async_handler_begin(r, &copy) != ESP_OK) {
+    sending--;
+    return fail(r, "500 Internal Server Error", "Could not start the download.");
+  }
+  ZipJob *j = new ZipJob{copy, dir, dir == "/sd" ? "SD card" : dir.substr(dir.rfind('/') + 1)};
+  if (xTaskCreate(zip_task, "web_zip", 8192, j, 4, nullptr) != pdPASS) {
+    httpd_req_async_handler_complete(copy);
+    delete j;
+    sending--;
+    return fail(r, "500 Internal Server Error", "Could not start the download.");
+  }
+  return ESP_OK;
+}
+
 static esp_err_t api_act(httpd_req_t *r, const std::string &form) {
   std::string gid, what;
   if (!field(form, "gid", gid) || !field(form, "do", what)) return fail(r, "400 Bad Request", "Missing fields.");
@@ -514,6 +792,25 @@ static esp_err_t api_settings(httpd_req_t *r, const std::string &form) {
     settings_new = v;
     settings_waiting = true;
   }
+  return send_json(r, "{}");
+}
+
+// Lockdown (ui.h). Anyone signed in can turn it on; turning it off takes the
+// password again, typed now: a phone left signed in is not enough.
+static esp_err_t api_lock(httpd_req_t *r, const std::string &form) {
+  const int on = field_int(form, "on", -1);
+  if (on != 0 && on != 1) return fail(r, "400 Bad Request", "Lock or unlock?");
+  if (!on) {
+    std::string pw;
+    field(form, "password", pw);
+    switch (auth::check(pw)) {
+      case auth::Result::Ok: break;
+      case auth::Result::Locked: return fail(r, "429 Too Many Requests", "Too many wrong passwords. Try again later.");
+      default: return fail(r, "403 Forbidden", "The password is wrong.");
+    }
+  }
+  settings::set_lockdown(on);  // at once: the next /api/state says so, and a restart keeps it
+  lock_wanted = on;
   return send_json(r, "{}");
 }
 
@@ -614,6 +911,7 @@ static esp_err_t on_api(httpd_req_t *r) {
   if (path == "/api/files" && !post) return api_files(r, query);
   if (path == "/api/browse" && !post) return api_browse(r, query);
   if (path == "/api/dl" && !post) return api_download(r, query);
+  if (path == "/api/zip" && !post) return api_zip(r, query);
   if (!post) return fail(r, "404 Not Found", "No such thing.");
   if (path == "/api/act") return api_act(r, form);
   if (path == "/api/select") return api_select(r, form);
@@ -621,6 +919,7 @@ static esp_err_t on_api(httpd_req_t *r) {
   if (path == "/api/upload") return api_upload(r, query);
   if (path == "/api/settings") return api_settings(r, form);
   if (path == "/api/password") return api_password(r, form, sid);
+  if (path == "/api/lock") return api_lock(r, form);
   if (path == "/api/logout") {
     auth::end_session(sid);
     set_cookie(r, "");
@@ -687,6 +986,8 @@ void tick() {
     rtc::save();
     rtc::print_now("NTP");
   }
+  const int want = lock_wanted.exchange(-1);
+  if (want >= 0) tui::lockdown(want);
   bool apply = false;
   settings::Values v;
   {

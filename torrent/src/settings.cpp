@@ -4,6 +4,8 @@
 #include <Preferences.h>
 #include <time.h>
 
+#include <atomic>
+
 #include "engine.h"
 #include "hal/rtc.h"
 
@@ -11,6 +13,7 @@ namespace settings {
 
 Values v;
 static Preferences prefs;
+static std::atomic<bool> locked{false};  // read from the web server's task every second
 static uint32_t dirty_at = 0;
 static bool night_now = false;
 
@@ -37,10 +40,17 @@ static void apply() {
 
 void begin() {
   prefs.begin("torrent", false);
+  locked = prefs.getBool("lock", false);
   if (prefs.getBytesLength("v") == sizeof v) prefs.getBytes("v", &v, sizeof v);
   if (v.down > 3 || v.up > 3 || v.seed > 3 || v.running > 3 || v.sleep > 3 || v.brightness < 5 || v.brightness > 100)
     v = Values();
   apply();
+}
+
+bool lockdown() { return locked; }
+void set_lockdown(bool on) {
+  locked = on;
+  prefs.putBool("lock", on);
 }
 
 void changed() {

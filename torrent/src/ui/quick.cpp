@@ -19,12 +19,10 @@
 
 namespace tui {
 
-static constexpr int EDGE = 18;               // the handle's height
-static constexpr int SH = 416, MARGIN = 8;    // the panel
+static constexpr int SH = 440, MARGIN = 0;    // the panel, the full width of the screen
 static constexpr int OPEN_Y = H - MARGIN - SH, CLOSED_Y = H;
 static constexpr int SW = W - 2 * MARGIN, IP = 16, IW = SW - 2 * IP;  // inner padding and width
-static constexpr uint32_t BLUE = 0x46B4FF, VIOLET = 0xA78BFA, ORANGE = 0xFF8F45, GREEN = 0x3DD68C;
-static const char *const LIMIT_LABELS[] = {"1 MB/s", "3 MB/s", "5 MB/s", "None"};
+static const char *const LIMIT_LABELS[] = {"1 MB", "3 MB", "5 MB", "None"};
 
 static lv_obj_t *edge, *dim, *sheet;
 static lv_obj_t *l_time, *l_batt, *l_dl_sub;
@@ -137,12 +135,12 @@ static void status_text() {
   char b[40];
   if (rtc::local(t)) snprintf(b, sizeof b, "%02d:%02d", t.tm_hour, t.tm_min);
   else snprintf(b, sizeof b, "--:--");
-  lv_label_set_text(l_time, b);
+  cap_set(l_time, b);
   const power::Battery v = power::last();
   if (v.present && v.percent >= 0)
     snprintf(b, sizeof b, "%d%%%s", v.percent, v.charging ? " \xC2\xB7 charging" : "");
   else snprintf(b, sizeof b, "%s", v.usb ? "On USB" : "");
-  lv_label_set_text(l_batt, b);
+  cap_set(l_batt, b);
 }
 
 static int active_count() {
@@ -210,17 +208,22 @@ static void bright(lv_event_t *e) {
   if (lv_event_get_code(e) == LV_EVENT_RELEASED) settings::changed();
 }
 
-// A square-ish tile: a round icon, a title and a line under it; lit in col when on.
-static lv_obj_t *tile(int x, int y, const lv_image_dsc_t *img, uint32_t col, bool on, const char *title,
-                      const char *sub, Click fn) {
-  const int tw = (IW - 12) / 2;
-  lv_obj_t *t = box(sheet, x, y, tw, 70, 22, theme::surface);
-  if (on) lv_obj_set_style_bg_color(t, tint(col, 22), 0);
-  lv_obj_t *dot = box(t, 12, 15, 40, 40, 20, on ? col : theme::selected);
-  lv_obj_t *i = icon(dot, img, on ? 0x0B0D10 : theme::text, 0, 0);
-  lv_obj_center(i);
-  line(t, title, &inter_15_600, theme::text, 62, 14, tw - 70);
-  lv_obj_t *s = line(t, sub, &inter_13_500, on ? col : theme::muted, 62, 37, tw - 70);
+// A tile: an icon, a title and a line under it in capitals. Outlined; solid lime
+// with black text when on.
+static lv_obj_t *tile(int x, int y, const lv_image_dsc_t *img, bool on, const char *title, const char *sub, Click fn) {
+  const int tw = (IW - 8) / 2;
+  lv_obj_t *t = clear(sheet, x, y, tw, 70);
+  lv_obj_set_style_radius(t, 4, 0);
+  if (on) {
+    lv_obj_set_style_bg_color(t, c(col::ACC), 0);
+    lv_obj_set_style_bg_opa(t, LV_OPA_COVER, 0);
+  } else {
+    lv_obj_set_style_border_width(t, 1, 0);
+    lv_obj_set_style_border_color(t, c(col::LINE), 0);
+  }
+  icon(t, img, on ? 0x000000 : col::INK, 14, 24);
+  line(t, title, &inter_15_600, on ? 0x000000 : col::INK, 48, 14, tw - 56);
+  lv_obj_t *s = cap_line(t, sub, on ? 0x000000 : col::SUB, 48, 39, tw - 56);
   on_click(t, fn);
   return s;
 }
@@ -232,7 +235,7 @@ static void downloads_sub() {
   if (a) snprintf(b, sizeof b, "%d running", a);
   else if (p) snprintf(b, sizeof b, "%d paused", p);
   else snprintf(b, sizeof b, "Nothing on");
-  lv_label_set_text(l_dl_sub, b);
+  cap_set(l_dl_sub, b);
 }
 
 static int built_active = -1;
@@ -240,54 +243,39 @@ static int built_active = -1;
 static void build() {
   if (!sheet) return;
   lv_obj_clean(sheet);
-  const int tw = (IW - 12) / 2;
+  const int tw = (IW - 8) / 2;
 
-  box(sheet, (SW - 40) / 2, 8, 40, 5, 3, theme::selected);  // the grabber
-  l_time = text(sheet, "", &inter_17_600, theme::text, IP + 2, 20);
-  l_batt = line(sheet, "", &inter_14_500, theme::muted, SW - IP - 180, 23, 180, LV_TEXT_ALIGN_RIGHT);
+  box(sheet, (SW - 40) / 2, 9, 40, 4, 0, col::LINE);  // the grabber
+  l_time = cap(sheet, "", col::INK, IP + 2, 24, true);
+  l_batt = cap_line(sheet, "", col::SUB, SW - IP - 2 - 180, 24, 180, LV_TEXT_ALIGN_RIGHT);
   status_text();
 
-  int y = 50;
+  int y = 54;
   const bool wifi = net::connected();
-  tile(IP, y, &ticon_wifi_20, BLUE, wifi, "Wi-Fi", wifi ? net::ssid() : "Not connected", tap_wifi);
+  tile(IP, y, &ticon_wifi_22, wifi, "Wi-Fi", wifi ? net::ssid() : "Not connected", tap_wifi);
   built_active = active_count();
   const bool running = built_active > 0;
-  l_dl_sub = tile(IP + tw + 12, y, running ? &ticon_pause_20 : &ticon_play_20, GREEN, running,
+  l_dl_sub = tile(IP + tw + 8, y, running ? &ticon_pause_22 : &ticon_play_22, false,
                   running ? "Pause all" : "Resume all", "", tap_downloads);
   downloads_sub();
   y += 70 + 8;
-  tile(IP, y, &ticon_moon_18, VIOLET, settings::v.night, "Night", settings::v.night ? "Halved 0-7 h" : "Off",
-       tap_night);
-  tile(IP + tw + 12, y, &ticon_lock_20, ORANGE, false, "Lock", "Press PWR", tap_lock);
+  tile(IP, y, &ticon_moon_22, settings::v.night, "Night", settings::v.night ? "Half, 0-7 h" : "Off", tap_night);
+  tile(IP + tw + 8, y, &ticon_lock_22, false, "Lock", "PWR unlocks", tap_lock);
   y += 70 + 12;
 
-  text(sheet, "Brightness", &inter_14_500, theme::muted, IP + 2, y);
-  l_bright = line(sheet, "", &inter_14_500, theme::muted, SW - IP - 60, y, 58, LV_TEXT_ALIGN_RIGHT);
+  cap(sheet, "Brightness", col::SUB, IP + 2, y);
+  l_bright = cap_line(sheet, "", col::INK, SW - IP - 2 - 60, y, 60, LV_TEXT_ALIGN_RIGHT, true);
   lv_label_set_text_fmt(l_bright, "%d%%", settings::v.brightness);
-  lv_obj_t *sl = lv_slider_create(sheet);
-  lv_obj_set_pos(sl, IP, y + 22);
-  lv_obj_set_size(sl, IW, 36);
-  lv_slider_set_range(sl, 1, 20);
-  lv_slider_set_value(sl, settings::v.brightness / 5, LV_ANIM_OFF);
-  lv_obj_set_style_radius(sl, 14, LV_PART_MAIN);
-  lv_obj_set_style_radius(sl, 14, LV_PART_INDICATOR);
-  lv_obj_set_style_bg_color(sl, c(theme::surface), LV_PART_MAIN);
-  lv_obj_set_style_bg_opa(sl, LV_OPA_COVER, LV_PART_MAIN);
-  lv_obj_set_style_bg_color(sl, c(0xE8EAED), LV_PART_INDICATOR);
-  lv_obj_set_style_bg_opa(sl, LV_OPA_TRANSP, LV_PART_KNOB);
-  lv_obj_set_style_pad_all(sl, 0, LV_PART_KNOB);
-  lv_obj_add_event_cb(sl, bright, LV_EVENT_VALUE_CHANGED, nullptr);
-  lv_obj_add_event_cb(sl, bright, LV_EVENT_RELEASED, nullptr);
-  y += 22 + 36 + 12;
+  brightness_slider(sheet, IP, y + 24, IW, bright);
+  y += 24 + 48 + 12;
 
-  text(sheet, "Download limit", &inter_14_500, theme::muted, IP + 2, y);
-  lv_obj_t *seg = box(sheet, IP, y + 22, IW, 46, 16, theme::surface);  // pills are surface2, as the sheet
-  pills(seg, 4, 4, IW - 8, LIMIT_LABELS, 4, settings::v.down, tap_limit);
-  y += 22 + 46 + 12;
+  cap(sheet, ARROW_DOWN " Limit", col::SUB, IP + 2, y);
+  pills(sheet, IP, y + 24, IW, LIMIT_LABELS, 4, settings::v.down, tap_limit);
+  y += 24 + 48 + 12;
 
-  const int bw = (IW - 10) / 2;
-  button(sheet, IP, y, bw, 44, "Power", &ticon_power_20, theme::text, Style::Plain, tap_power);
-  button(sheet, IP + bw + 10, y, bw, 44, "Settings", &ticon_sliders_20, theme::text, Style::Plain, tap_settings);
+  const int bw = (IW - 8) / 2;
+  button(sheet, IP, y, bw, 48, "Power", &ticon_power_20, col::INK, Style::Plain, tap_power);
+  button(sheet, IP + bw + 8, y, bw, 48, "Settings", &ticon_sliders_20, col::INK, Style::Plain, tap_settings);
 }
 
 // ---- Dragging ---------------------------------------------------------------------------
@@ -297,7 +285,10 @@ static void make() {
   dim = clear(lv_layer_top(), 0, 0, W, H);
   lv_obj_add_flag(dim, LV_OBJ_FLAG_CLICKABLE);  // nothing under it takes a tap
   lv_obj_add_event_cb(dim, [](lv_event_t *) { close_now(); }, LV_EVENT_CLICKED, nullptr);
-  sheet = box(dim, MARGIN, CLOSED_Y, SW, SH, 28, theme::surface2);
+  sheet = box(dim, MARGIN, CLOSED_Y, SW, SH, 0, 0x0D0E0F);
+  lv_obj_set_style_border_side(sheet, LV_BORDER_SIDE_TOP, 0);
+  lv_obj_set_style_border_width(sheet, 1, 0);
+  lv_obj_set_style_border_color(sheet, c(col::LINE), 0);
   lv_obj_add_flag(sheet, LV_OBJ_FLAG_CLICKABLE);
   lv_obj_add_flag(sheet, LV_OBJ_FLAG_PRESS_LOCK);
   build();
@@ -333,7 +324,7 @@ static void edge_event(lv_event_t *e) {
     drag_from = p.y;
     dragging = false;
   } else if (code == LV_EVENT_PRESSING) {
-    if (!dragging && drag_from - p.y > 8) {
+    if (!dragging && drag_from - p.y > 8 && !locked_down()) {
       dragging = true;
       lv_display_trigger_activity(nullptr);
       make();
@@ -353,7 +344,7 @@ void quick_begin() {
   edge = clear(lv_layer_top(), 0, H - EDGE, W, EDGE);
   lv_obj_add_flag(edge, LV_OBJ_FLAG_CLICKABLE);
   lv_obj_add_flag(edge, LV_OBJ_FLAG_PRESS_LOCK);
-  box(edge, (W - 110) / 2, EDGE - 9, 110, 5, 3, 0x4A505B);  // the handle you see
+  box(edge, (W - 90) / 2, EDGE - 8, 90, 4, 0, 0x3A3E44);  // the handle you see
   lv_obj_add_event_cb(edge, edge_event, LV_EVENT_ALL, nullptr);
 }
 
@@ -372,5 +363,9 @@ void quick_tick() {
 }
 
 bool quick_open() { return sheet != nullptr; }
+void quick_close() {
+  dragging = false;
+  destroy();
+}
 
 }  // namespace tui

@@ -1,6 +1,6 @@
-// Standby: the AC remote's dimmed clock, with what is downloading in place of
-// the room reading. Everything moves within +-4 px each minute against
-// burn-in; a tap anywhere brings the list back.
+// Standby: the clock in dot matrix, dimmed, with the download speed and what is
+// left under it. Everything moves within +-4 px each minute against burn-in; a
+// tap anywhere brings the list back.
 #include <esp_random.h>
 #include <stdio.h>
 #include <time.h>
@@ -12,12 +12,16 @@
 
 namespace tui {
 
-static lv_obj_t *shift, *cap, *date, *down, *up, *pbar, *ptext;
+static constexpr uint32_t CLOCK = 0x9A9F96, LIME = 0x6F8527;  // the ink and the lime, dimmed
+static lv_obj_t *shift, *cap_l, *date, *down, *pbar, *ptext;
+static bool shown_locked, shown_address;
 static uint32_t shifted;
 
 static void wake(int) { show(Screen::List); }
 
 static bool update() {
+  // Locked or unlocked since, or the address came or went: built again.
+  if (locked_down() != shown_locked || (lock_address()[0] != 0) != shown_address) return false;
   int dl = 0, seed = 0, paused = 0;
   int64_t done = 0, total = 0;
   int speed = 0;
@@ -34,38 +38,37 @@ static bool update() {
   char b[64];
   if (dl || seed) {
     b[0] = 0;
-    if (dl) snprintf(b, sizeof b, "%d DOWNLOADING", dl);
-    if (dl && seed) strlcat(b, " \xC2\xB7 ", sizeof b);
-    if (seed) snprintf(b + strlen(b), sizeof b - strlen(b), "%d SEEDING", seed);
+    if (dl) snprintf(b, sizeof b, "%d downloading", dl);
+    if (dl && seed) strlcat(b, " " DOT " ", sizeof b);
+    if (seed) snprintf(b + strlen(b), sizeof b - strlen(b), "%d seeding", seed);
   } else if (paused) {
-    snprintf(b, sizeof b, "%d PAUSED", paused);
+    snprintf(b, sizeof b, "%d paused", paused);
   } else {
-    strlcpy(b, snap.list.empty() ? "ESPTORRENT" : "ALL DONE", sizeof b);
+    strlcpy(b, snap.list.empty() ? "ESPTorrent" : "All done", sizeof b);
   }
-  lv_label_set_text(cap, b);
+  cap_set(cap_l, b);
 
   static const char *const days[] = {"Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"};
   static const char *const months[] = {"Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"};
   struct tm t;
   if (rtc::local(t)) snprintf(b, sizeof b, "%s %d %s", days[t.tm_wday], t.tm_mday, months[t.tm_mon]);
   else strlcpy(b, "", sizeof b);
-  lv_label_set_text(date, b);
+  cap_set(date, b);
 
-  fmt_speed(b, sizeof b, snap.down);
-  lv_label_set_text(down, b);
-  fmt_speed(b, sizeof b, snap.up);
-  lv_label_set_text(up, b);
+  char sp[24];
+  fmt_speed(sp, sizeof sp, snap.down);
+  snprintf(b, sizeof b, ARROW_DOWN " %s", sp);
+  cap_set(down, b);
 
   if (total > 0) {
-    char s[16], e[24];
-    fmt_bytes(s, sizeof s, (double)total);
+    char e[24];
     fmt_eta(e, sizeof e, total - done, speed);
-    snprintf(b, sizeof b, "%d%% of %s%s%s", permille(done, total) / 10, s, e[0] ? " \xC2\xB7 " : "", e);
-    lv_label_set_text(ptext, b);
-    bar_set(pbar, permille(done, total), 0x3B5F7A);
+    snprintf(b, sizeof b, "%d%%%s%s", permille(done, total) / 10, e[0] ? " " DOT " " : "", e);
+    cap_set(ptext, b);
+    bar_set(pbar, permille(done, total), LIME);
     lv_obj_remove_flag(pbar, LV_OBJ_FLAG_HIDDEN);
   } else {
-    lv_label_set_text(ptext, "");
+    cap_set(ptext, "");
     lv_obj_add_flag(pbar, LV_OBJ_FLAG_HIDDEN);
   }
 
@@ -79,29 +82,31 @@ static bool update() {
 void standby(lv_obj_t *s) {
   shifted = millis();
   shift = clear(s, 0, 0, W, H);
-  on_click(s, wake);
-  cap = line(shift, "", &inter_13_500, theme::muted, PAD, 24, CW, LV_TEXT_ALIGN_CENTER);
-  lv_obj_set_style_text_letter_space(cap, 2, 0);
-  lv_obj_t *clock = line(shift, "", &inter_96_300, theme::clock, 0, 118, W, LV_TEXT_ALIGN_CENTER);
-  lv_obj_set_style_text_letter_space(clock, -4, 0);
-  clock_label(clock);
-  date = line(shift, "", &inter_16_400, theme::muted, 0, 222, W, LV_TEXT_ALIGN_CENTER);
+  on_click(s, wake, 0, false);
+  // 110 px: five cells of 66, 330 of the 368.
+  clock_label(text(shift, "", &doto_110, CLOCK, 19, 64));
+  date = cap(shift, "", col::DIM, PAD, 172);
 
-  // The speeds, centred as one row.
-  lv_obj_t *row = clear(shift, 0, 258, LV_SIZE_CONTENT, LV_SIZE_CONTENT);
-  lv_obj_set_flex_flow(row, LV_FLEX_FLOW_ROW);
-  lv_obj_set_flex_align(row, LV_FLEX_ALIGN_START, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER);
-  lv_obj_set_style_pad_column(row, 4, 0);
-  icon(row, &ticon_down_16, theme::muted, 0, 0);
-  down = text(row, "", &inter_16_400, theme::muted, 0, 0);
-  lv_obj_t *gap = clear(row, 0, 0, 10, 1);
-  (void)gap;
-  icon(row, &ticon_up_16, theme::muted, 0, 0);
-  up = text(row, "", &inter_16_400, theme::muted, 0, 0);
-  lv_obj_align(row, LV_ALIGN_TOP_MID, 0, 258);
+  // Locked down: says so, and how to get out; after the key combination, where the web page is.
+  shown_locked = locked_down();
+  shown_address = lock_address()[0] != 0;
+  if (shown_locked) {
+    icon(shift, &ticon_lock_22, col::SUB, PAD, 22);
+    cap(shift, "Locked", col::SUB, PAD + 32, 25, true);
+    if (shown_address) {
+      cap(shift, "Unlock at", col::SUB, PAD, 218);
+      line(shift, lock_address(), &inter_22_600, col::INK, PAD, 240, CW);
+      cap(shift, "or esptorrent.local", col::DIM, PAD, 274);
+    } else {
+      cap(shift, "Unlock on the web page", col::DIM, PAD, 218);
+      cap(shift, "Hold BOOT, press PWR: address", col::DIM, PAD, 240);
+    }
+  }
 
-  pbar = bar(shift, (W - 200) / 2, H - 32 - 26, 200, 4, 0, 0x3B5F7A, 0x1A1D22);
-  ptext = line(shift, "", &inter_13_500, 0x5A616C, 0, H - 32 - 14, W, LV_TEXT_ALIGN_CENTER);
+  down = cap(shift, "", LIME, PAD, 356, true);
+  ptext = cap_line(shift, "", col::DIM, W - PAD - 200, 356, 200, LV_TEXT_ALIGN_RIGHT);
+  pbar = bar(shift, 0, 384, W, 6, 0, LIME, 0x121314);
+  cap_l = cap(shift, "", col::DIM, PAD, 404);
   update();
   on_update(update);
 }

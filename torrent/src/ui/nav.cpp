@@ -5,7 +5,9 @@
 
 #include <vector>
 
+#include "../net.h"
 #include "../power.h"
+#include "../web.h"
 #include "../settings.h"
 #include "hal/display.h"
 #include "hal/rtc.h"
@@ -54,24 +56,36 @@ static void batt_set(const Batt &b, const power::Battery &v) {
   lv_obj_remove_flag(b.body, LV_OBJ_FLAG_HIDDEN);
   lv_obj_remove_flag(b.nub, LV_OBJ_FLAG_HIDDEN);
   const int p = v.percent < 0 ? 0 : v.percent > 100 ? 100 : v.percent;
-  const uint32_t col = v.charging ? 0x3DD68C : p <= 15 ? 0xFF6B6B : theme::muted;
+  const uint32_t fill = v.charging ? col::ACC : p <= 15 ? col::WARN : col::SUB;
   lv_obj_set_width(b.fill, p ? 1 + 15 * p / 100 : 0);
-  lv_obj_set_style_bg_color(b.fill, c(col), 0);
+  lv_obj_set_style_bg_color(b.fill, c(fill), 0);
 }
 
 void battery_icon(lv_obj_t *p, int x, int y) {
   Batt b;
   b.body = clear(p, x, y, 20, 12);
-  lv_obj_set_style_radius(b.body, 3, 0);
+  lv_obj_set_style_radius(b.body, 2, 0);
   lv_obj_set_style_border_width(b.body, 1, 0);
-  lv_obj_set_style_border_color(b.body, c(theme::muted), 0);
-  b.fill = box(b.body, 2, 2, 16, 8, 1, theme::muted);
-  b.nub = box(p, x + 20, y + 4, 2, 4, 1, theme::muted);
+  lv_obj_set_style_border_color(b.body, c(col::SUB), 0);
+  b.fill = box(b.body, 2, 2, 16, 8, 0, col::SUB);
+  b.nub = box(p, x + 20, y + 4, 2, 4, 0, col::SUB);
   batts.push_back(b);
   batt_set(b, power::last());
 }
 
 bool torrent(engine::Torrent &out) { return engine::find(snap, gid, out); }
+
+// The download speed, a sample a second, for the home screen's graph.
+static int hist[HISTORY];
+static int hist_next = 0;
+int history(int *out) {
+  int most = 0;
+  for (int i = 0; i < HISTORY; i++) {
+    out[i] = hist[(hist_next + i) % HISTORY];
+    if (out[i] > most) most = out[i];
+  }
+  return most;
+}
 
 static void render(void *) {
   queued = false;
@@ -84,7 +98,7 @@ static void render(void *) {
   batts.clear();
   lv_obj_t *s = lv_obj_create(nullptr);
   lv_obj_remove_style_all(s);
-  lv_obj_set_style_bg_color(s, c(theme::background), 0);
+  lv_obj_set_style_bg_color(s, c(col::BG), 0);
   lv_obj_set_style_bg_opa(s, LV_OPA_COVER, 0);
   lv_obj_remove_flag(s, LV_OBJ_FLAG_SCROLLABLE);
   switch (active) {
@@ -113,7 +127,10 @@ static void render(void *) {
   Serial.printf("[ui] screen %u\n", (unsigned)active);
 }
 
+static bool lockdown_on = false;  // nothing from the touch screen or the keys (ui.h)
+
 static void queue(Screen s, bool fade) {
+  if (lockdown_on) s = Screen::Standby;  // whatever asks: a finished torrent, a magnet from a phone
   pending = s;
   fade_next = fade_next || fade;
   if (!queued) {
@@ -123,6 +140,12 @@ static void queue(Screen s, bool fade) {
 }
 void show(Screen s) { queue(s, true); }
 void rebuild() { queue(active, false); }
+
+// ---- The finished notice (on the top layer, over any screen) -----------------------
+
+static lv_obj_t *notice = nullptr;
+static uint32_t notice_at = 0;
+static std::string notice_gid;
 
 // ---- Screen power --------------------------------------------------------------
 
@@ -148,6 +171,7 @@ static void touch_to_lvgl(bool on) {
 }
 
 static void wake() {
+  if (lockdown_on) return;
   if (locked) return;  // not for a touch, a finished torrent or a phone
   lv_display_trigger_activity(nullptr);
   if (!off) return;
@@ -158,12 +182,14 @@ static void wake() {
 }
 
 void key_boot() {
+  if (lockdown_on) return;
   locked = false;
   wake();
   if (active != Screen::List || pending != Screen::List) show(Screen::List);
 }
 
 void key_pwr() {
+  if (lockdown_on) return;
   if (off) {
     locked = false;
     wake();
@@ -174,7 +200,57 @@ void key_pwr() {
   Serial.println("[screen] off");
 }
 
+// ---- Lockdown ----
+
+static char address[64];
+static uint32_t address_at = 0;
+
+bool locked_down() { return lockdown_on; }
+const char *lock_address() {
+  if (address_at && millis() - address_at > 20000) address_at = 0;
+  return address_at ? address : "";
+}
+
+void key_combo() {
+  if (!lockdown_on) return;
+  char u[96];
+  web::url(u, sizeof u);
+  size_t n = strlen(u);
+  if (n && u[n - 1] == '/') u[--n] = 0;
+  if (n > 7) strlcpy(address, u + 7, sizeof address);  // without "http://"
+  else strlcpy(address, net::configured() ? "No Wi-Fi right now" : "Wi-Fi is not set up", sizeof address);
+  address_at = millis() | 1;
+  lv_display_trigger_activity(nullptr);
+  Serial.printf("[lockdown] address shown: %s\n", address);
+  if (active == Screen::Standby && !queued) rebuild();
+}
+
+void lockdown(bool on) {
+  if (on == lockdown_on) return;
+  Serial.printf("[lockdown] %s\n", on ? "on" : "off");
+  if (on) {
+    quick_close();
+    if (notice) lv_obj_delete(notice);
+    notice = nullptr;
+    off = locked = wait_lift = false;  // the screen stays on, dimmed, to say it is locked
+    address_at = 0;
+    lockdown_on = true;
+    power::long_press_off(false);  // holding PWR is a key too
+    touch_to_lvgl(false);
+    fade_next = true;
+    if (active == Screen::Standby) rebuild();
+    else queue(Screen::Standby, true);
+  } else {
+    lockdown_on = false;
+    power::long_press_off(true);
+    touch_to_lvgl(true);
+    lv_display_trigger_activity(nullptr);
+    show(Screen::List);
+  }
+}
+
 void lock() {
+  if (lockdown_on) return;
   if (!off) key_pwr();
   locked = true;
   Serial.println("[screen] locked");
@@ -202,12 +278,6 @@ static void power_tick() {
   brightness();
 }
 
-// ---- The finished notice (on the top layer, over any screen) -----------------------
-
-static lv_obj_t *notice = nullptr;
-static uint32_t notice_at = 0;
-static std::string notice_gid;
-
 static void close_notice(int details) {
   if (notice) lv_obj_delete(notice);
   notice = nullptr;
@@ -222,34 +292,28 @@ static void finished(const std::string &g) {
   engine::snapshot(s);
   engine::Torrent t;
   if (!engine::find(s, g, t)) return;
+  if (lockdown_on) return;  // nothing to tap it away with
   wake();
   if (active == Screen::Standby) show(Screen::List);
   close_notice(0);
   notice_gid = g;
   notice_at = millis();
-  notice = clear(lv_layer_top(), 0, 0, W, H);
-  lv_obj_add_flag(notice, LV_OBJ_FLAG_CLICKABLE);  // nothing under it takes the tap
-  lv_obj_set_style_bg_color(notice, c(0), 0);
-  lv_obj_set_style_bg_opa(notice, LV_OPA_60, 0);
-  const int sh = 278, top = H - 12 - sh;
-  lv_obj_t *sheet = box(notice, 12, top, W - 24, sh, 24, theme::surface2);
-  const uint32_t teal = 0x4FD1C5;
-  lv_obj_t *ring = box(sheet, (W - 24 - 72) / 2, 28, 72, 72, 36, teal);
-  lv_obj_set_style_bg_color(ring, tint(teal), 0);
-  lv_obj_t *i = icon(ring, &ticon_check_32, teal, 0, 0);
-  lv_obj_center(i);
-  line(sheet, "Download finished", &inter_17_600, theme::text, 16, 114, W - 56, LV_TEXT_ALIGN_CENTER);
+  const int sh = 256;
+  lv_obj_t *panel = bottom_sheet(lv_layer_top(), sh, &notice, nullptr);
+  cap(panel, "Download finished", col::ACC, PAD, 22, true);
+  text(panel, "100", &doto_60, col::INK, PAD, 50);
+  cap(panel, "%", col::SUB, PAD + 112, 77);
   char size[24], b[160];
   fmt_bytes(size, sizeof size, (double)t.total);
-  snprintf(b, sizeof b, "%s - %s", t.name.c_str(), size);
-  line(sheet, b, &inter_14_500, theme::muted, 16, 140, W - 56, LV_TEXT_ALIGN_CENTER);
+  cap_line(panel, size, col::SUB, W - PAD - 120, 77, 120, LV_TEXT_ALIGN_RIGHT);
+  line(panel, t.name.c_str(), &inter_17_600, col::INK, PAD, 108, CW);
   const float r = settings::SEED_RATIOS[settings::v.seed];
-  if (r > 0) snprintf(b, sizeof b, "Seeding until ratio %.1f", r);
+  if (r > 0) snprintf(b, sizeof b, "Seeding to ratio %.1f", r);
   else snprintf(b, sizeof b, "Saved to %s", engine::download_dir());
-  line(sheet, b, &inter_13_500, theme::muted, 16, 164, W - 56, LV_TEXT_ALIGN_CENTER);
-  const int bw = (W - 24 - 32 - 8) / 2;
-  button(sheet, 16, sh - 16 - 52, bw, 52, "Close", nullptr, theme::text, Style::Plain, close_notice, 0);
-  button(sheet, 16 + bw + 8, sh - 16 - 52, bw, 52, "Details", nullptr, teal, Style::Tint, close_notice, 1);
+  cap_line(panel, b, col::SUB, PAD, 136, CW);
+  const int bw = (W - 32 - 8) / 2;
+  button(panel, 16, sh - EDGE - 4 - 60, bw, 60, "Close", nullptr, col::INK, Style::Plain, close_notice, 0);
+  button(panel, 16 + bw + 8, sh - EDGE - 4 - 60, bw, 60, "Details", nullptr, col::ACC, Style::Solid, close_notice, 1);
 }
 
 // ---- The engine's notes ------------------------------------------------------------
@@ -323,12 +387,19 @@ void begin() {
   brightness();
   show(Screen::List);
   quick_begin();
+  if (settings::lockdown()) lockdown(true);  // as it was before the restart
 }
 
 void tick() {
   static uint32_t polled = 0;
   engine::Note n;
   while (engine::poll(n)) handle(n);
+  static uint32_t sampled = 0;
+  if (millis() - sampled >= 1000) {
+    sampled = millis();
+    hist[hist_next] = snap.down;
+    hist_next = (hist_next + 1) % HISTORY;
+  }
   if (millis() - polled >= 250) {
     polled = millis();
     const uint32_t seq = snap.seq;

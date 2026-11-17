@@ -1,5 +1,13 @@
-// Torrents: one card per torrent, newest first; the speeds and the free space
-// under the header; Add and Settings in it; filter chips over the cards.
+// Torrents, the home screen. Under the clock line everything scrolls: the
+// download speed in dot matrix over a graph of its last 46 seconds, the upload
+// speed and free space beside it, the filters, then a ruled row per torrent,
+// newest first.
+//
+// A downloading row is its own progress bar: solid lime up to its percent, with
+// the text black where the lime covers it. That is the row's labels a second
+// time, in black, inside a lime box as wide as the progress: a box clips its
+// children, so no layer or mask is drawn. Paused rows fill in dark grey behind
+// their text; the rest end in their state's icon.
 #include <ctype.h>
 #include <stdio.h>
 
@@ -10,21 +18,28 @@
 
 namespace tui {
 
-static constexpr int CARD_H = 78, GAP = 8, CHIPS_Y = 96, LIST_Y = 142;
-static constexpr uint32_t PAUSED_BAR = 0x5A616C;
+static constexpr int TOP = 34;                       // the clock line's height
+static constexpr int GRAPH_Y = 136, GRAPH_H = 44, TABS_Y = GRAPH_Y + GRAPH_H, LIST_Y = TABS_Y + 44;
+static constexpr int ROW_H = 76;
+static constexpr int PCT_W = 108;                    // room for "100" in the 60 px dot matrix
+static constexpr int NAME_W = W - PAD - 36 - PCT_W - 8, WIDE_W = W - PAD - 28 - PAD - 12;
 
 struct Card {
   std::string gid;
   engine::State state;
-  bool choosing;
-  lv_obj_t *name, *bar, *meta, *mini;
+  bool choosing, checking;
+  lv_obj_t *fill;                     // the progress, or null for a row without a percent
+  lv_obj_t *name[2], *meta[2], *pct[2];  // [1]: the black copies inside a lime fill, or null
 };
 static std::vector<Card> cards;
-static lv_obj_t *l_down, *l_up, *l_free, *wifi;
+static lv_obj_t *l_num, *l_unit, *l_up, *l_free, *l_free_cap, *l_top, *wifi, *graph;
+static bool built_empty, built_sd;
 
 // The filters, the same as the web page's.
 enum Filter { All, Ongoing, Completed, Stopped, NotStarted, FILTERS };
-static const char *const FILTER_NAMES[FILTERS] = {"All", "Ongoing", "Completed", "Stopped", "Not started"};
+static const char *const FILTER_NAMES[FILTERS] = {"All", "Ongoing", "Done", "Stopped", "New"};
+static const char *const FILTER_NONE[FILTERS] = {"", "Nothing downloading", "Nothing finished yet", "Nothing stopped",
+                                                 "Nothing waiting to start"};
 static int filter = All;
 static lv_obj_t *counts[FILTERS];
 
@@ -43,6 +58,7 @@ static Filter kind(const engine::Torrent &t) {
 static bool shown(const engine::Torrent &t) { return filter == All || kind(t) == filter; }
 
 static void set_filter(int f) {
+  if (f == filter) return;
   filter = f;
   rebuild();
 }
@@ -57,80 +73,76 @@ static void count_text() {
   }
 }
 
-static void chips(lv_obj_t *s) {
-  lv_obj_t *row = clear(s, 0, CHIPS_Y, W, 36);
-  lv_obj_set_flex_flow(row, LV_FLEX_FLOW_ROW);
-  lv_obj_set_style_pad_column(row, 6, 0);
-  lv_obj_set_style_pad_hor(row, PAD, 0);
-  lv_obj_add_flag(row, LV_OBJ_FLAG_SCROLLABLE);
-  lv_obj_set_scroll_dir(row, LV_DIR_HOR);
-  lv_obj_set_scrollbar_mode(row, LV_SCROLLBAR_MODE_OFF);
-  lv_obj_t *on = nullptr;
-  for (int f = 0; f < FILTERS; f++) {
-    const bool sel = f == filter;
-    const uint32_t fg = sel ? theme::accents[0] : theme::text;
-    lv_obj_t *b = box(row, 0, 0, LV_SIZE_CONTENT, 36, 18, theme::surface2);
-    if (sel) lv_obj_set_style_bg_color(b, tint(theme::accents[0]), 0);
-    lv_obj_set_style_pad_hor(b, 14, 0);
-    lv_obj_set_flex_flow(b, LV_FLEX_FLOW_ROW);
-    lv_obj_set_flex_align(b, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER);
-    lv_obj_set_style_pad_column(b, 6, 0);
-    text(b, FILTER_NAMES[f], &inter_14_600, fg, 0, 0);
-    counts[f] = text(b, "", &inter_13_500, sel ? fg : theme::muted, 0, 0);
-    on_click(b, set_filter, f);
-    if (sel) on = b;
+// Does the row end in a percent (and fill with its progress), or in an icon?
+static bool has_percent(const engine::Torrent &t) {
+  using engine::State;
+  switch (t.state) {
+    case State::Downloading: return !t.checking;
+    case State::Waiting:
+    case State::Error: return true;
+    case State::Paused: return !t.choosing;
+    default: return false;
   }
-  count_text();
-  lv_obj_update_layout(row);
-  if (on) lv_obj_scroll_to_view(on, LV_ANIM_OFF);
+}
+// Lime, with the text black over it.
+static bool lime(const engine::Torrent &t) { return t.state == engine::State::Downloading && !t.checking; }
+
+// "2.4/3.9 GB", or "214 MB/1.2 GB" when the units differ.
+static void of(char *b, size_t n, int64_t done, int64_t total) {
+  char a[16], t[16];
+  fmt_bytes(a, sizeof a, (double)done);
+  fmt_bytes(t, sizeof t, (double)total);
+  char *au = strchr(a, ' ');
+  const char *tu = strchr(t, ' ');
+  if (au && tu && !strcmp(au, tu)) *au = 0;
+  snprintf(b, n, "%s/%s", a, t);
+}
+
+static void eta_short(char *b, size_t n, int64_t left, int speed) {
+  b[0] = 0;
+  if (speed <= 0 || left <= 0) return;
+  const int64_t s = left / speed;
+  if (s < 60) snprintf(b, n, "<1 min");
+  else if (s < 3600) snprintf(b, n, "%d min", (int)(s / 60));
+  else if (s < 48 * 3600) snprintf(b, n, "%dh %02d", (int)(s / 3600), (int)(s % 3600 / 60));
+  else snprintf(b, n, "%d days", (int)(s / 86400));
 }
 
 static void meta_text(const engine::Torrent &t, char *b, size_t n) {
   using engine::State;
-  char done[16], total[16], x[24];
-  fmt_bytes(done, sizeof done, (double)t.done);
-  fmt_bytes(total, sizeof total, (double)t.total);
-  const int pct = permille(t.done, t.total) / 10;
+  char x[32], y[24];
   switch (t.state) {
-    case State::Metadata: snprintf(b, n, "Getting file list \xC2\xB7 %d peers", t.peers); break;
+    case State::Metadata: snprintf(b, n, "File list " DOT " %d peer%s", t.peers, t.peers == 1 ? "" : "s"); break;
     case State::Downloading:
       if (t.checking) {
-        snprintf(b, n, "Checking files \xC2\xB7 %s", total);
+        fmt_bytes(x, sizeof x, (double)t.total);
+        snprintf(b, n, "Checking " DOT " %s", x);
         break;
       }
-      fmt_eta(x, sizeof x, t.total - t.done, t.down);
-      snprintf(b, n, "%d%% \xC2\xB7 %s of %s%s%s", pct, done, total, x[0] ? " \xC2\xB7 " : "", x);
+      of(x, sizeof x, t.done, t.total);
+      eta_short(y, sizeof y, t.total - t.done, t.down);
+      snprintf(b, n, "%s%s%s", x, y[0] ? " " DOT " " : "", y);
       break;
     case State::Seeding:
       fmt_speed(x, sizeof x, t.up);
-      snprintf(b, n, "Seeding \xC2\xB7 ratio %.2f \xC2\xB7 %s", t.total ? (double)t.uploaded / t.total : 0.0, x);
+      snprintf(b, n, "Seed %.2f " DOT " " ARROW_UP " %s", t.total ? (double)t.uploaded / t.total : 0.0, x);
       break;
-    case State::Done: snprintf(b, n, "Done \xC2\xB7 %s", total); break;
-    case State::Error: snprintf(b, n, "%s \xC2\xB7 %d%%", state_word(t), pct); break;
+    case State::Done:
+      fmt_bytes(x, sizeof x, (double)t.total);
+      snprintf(b, n, "Done " DOT " %s", x);
+      break;
+    case State::Error: snprintf(b, n, "%s", state_word(t)); break;
     case State::Paused:
       if (t.choosing) {
-        snprintf(b, n, "Choose the files to start \xC2\xB7 %s", total);
+        fmt_bytes(x, sizeof x, (double)t.total);
+        snprintf(b, n, "Choose files " DOT " %s", x);
         break;
       }
       // fall through
-    case State::Waiting: snprintf(b, n, "%s \xC2\xB7 %d%% \xC2\xB7 %s of %s", state_word(t), pct, done, total); break;
-  }
-}
-
-static uint32_t bar_color(const engine::Torrent &t) {
-  if (t.state == engine::State::Paused || t.state == engine::State::Waiting) return t.choosing ? 0x46B4FF : PAUSED_BAR;
-  if (t.state == engine::State::Metadata) return 0x6553A0;  // the purple at 60%
-  if (t.state == engine::State::Error) return 0x46B4FF;
-  return state_color(t);
-}
-
-static const lv_image_dsc_t *mini_icon(const engine::Torrent &t) {
-  using engine::State;
-  switch (t.state) {
-    case State::Paused: return t.choosing ? &ticon_right_18 : &ticon_play_18;
-    case State::Error: return &ticon_retry_18;
-    case State::Done: return &ticon_check_18;
-    default: return &ticon_pause_18;
+    case State::Waiting:
+      of(x, sizeof x, t.done, t.total);
+      snprintf(b, n, "%s " DOT " %s", state_word(t), x);
+      break;
   }
 }
 
@@ -147,21 +159,6 @@ static void open_card(int i) {
   } else show(Screen::Detail);
 }
 
-static void mini(int i) {
-  if (i >= (int)cards.size()) return;
-  const Card &k = cards[i];
-  using engine::State;
-  switch (k.state) {
-    case State::Paused:
-      if (k.choosing) open_card(i);
-      else engine::resume(k.gid);
-      break;
-    case State::Error: engine::retry(k.gid); break;
-    case State::Done: open_card(i); break;
-    default: engine::pause(k.gid); break;
-  }
-}
-
 static void go_add(int) {
   add_error.clear();
   show(Screen::Add);
@@ -170,19 +167,36 @@ static void go_settings(int) { show(Screen::Settings); }
 
 static void figures() {
   char b[24];
-  fmt_speed(b, sizeof b, snap.down);
-  lv_label_set_text(l_down, b);
+  const char *unit;
+  fig_speed(snap.down, b, sizeof b, &unit);
+  lv_label_set_text(l_num, b);
+  lv_label_set_text(l_unit, unit);
   fmt_speed(b, sizeof b, snap.up);
   lv_label_set_text(l_up, b);
-  char f[16];
-  fmt_bytes(f, sizeof f, (double)snap.sd_free);
-  snprintf(b, sizeof b, "%s free", f);
-  lv_label_set_text(l_free, snap.sd ? b : "No SD card");
-  lv_obj_set_style_image_recolor(wifi, c(web::connected() ? theme::muted : 0x3A404A), 0);
+  fmt_bytes(b, sizeof b, (double)snap.sd_free);
+  lv_label_set_text(l_free, snap.sd ? b : "None");
+  fmt_speed(b, sizeof b, snap.down);
+  char t[32];
+  snprintf(t, sizeof t, ARROW_DOWN " %s", b);
+  cap_set(l_top, t);
+  lv_obj_set_style_image_recolor(wifi, c(web::connected() ? col::SUB : 0x33363B), 0);
+  lv_obj_invalidate(graph);
+}
+
+static void row_text(Card &k, const engine::Torrent &t) {
+  char b[96], p[8];
+  meta_text(t, b, sizeof b);
+  snprintf(p, sizeof p, "%d", permille(t.done, t.total) / 10);
+  for (int i = 0; i < 2; i++) {
+    if (!k.name[i]) continue;
+    lv_label_set_text(k.name[i], t.name.c_str());
+    cap_set(k.meta[i], b);
+    if (k.pct[i]) lv_label_set_text(k.pct[i], p);
+  }
 }
 
 static bool update() {
-  if (snap.list.empty() != !counts[0] || (snap.list.empty() && !snap.sd)) return false;
+  if (snap.list.empty() != built_empty || snap.sd != built_sd) return false;
   std::vector<const engine::Torrent *> v;
   for (const engine::Torrent &t : snap.list)
     if (shown(t)) v.push_back(&t);
@@ -190,108 +204,154 @@ static bool update() {
   for (size_t i = 0; i < cards.size(); i++) {
     const engine::Torrent &t = *v[i];
     Card &k = cards[i];
-    if (t.gid != k.gid || t.state != k.state || t.choosing != k.choosing) return false;
-    char b[96];
-    lv_label_set_text(k.name, t.name.c_str());
-    meta_text(t, b, sizeof b);
-    lv_label_set_text(k.meta, b);
-    bar_set(k.bar, t.state == engine::State::Metadata ? 80 : permille(t.done, t.total), bar_color(t));
+    if (t.gid != k.gid || t.state != k.state || t.choosing != k.choosing || t.checking != k.checking) return false;
+    row_text(k, t);
+    if (k.fill) ease_width(k.fill, W * permille(t.done, t.total) / 1000);
   }
   if (counts[0]) count_text();
   figures();
   return true;
 }
 
-static void empty(lv_obj_t *s) {
-  const bool sd = snap.sd;
-  lv_obj_t *ring = clear(s, (W - 72) / 2, 150, 72, 72);
-  lv_obj_set_style_radius(ring, 36, 0);
-  lv_obj_set_style_border_width(ring, 2, 0);
-  lv_obj_set_style_border_color(ring, c(theme::selected), 0);
-  lv_obj_t *i = icon(ring, sd ? &ticon_down_28 : &ticon_sd_28, theme::muted, 0, 0);
+// The last 46 seconds: a bar a second, brighter toward now, to the tallest among them.
+static void graph_draw(lv_event_t *e) {
+  lv_obj_t *o = (lv_obj_t *)lv_event_get_target(e);
+  lv_layer_t *layer = lv_event_get_layer(e);
+  lv_area_t a;
+  lv_obj_get_coords(o, &a);
+  int v[HISTORY];
+  const int most = history(v);
+  lv_draw_rect_dsc_t d;
+  lv_draw_rect_dsc_init(&d);
+  d.bg_opa = LV_OPA_COVER;
+  for (int i = 0; i < HISTORY; i++) {
+    int h = most > 0 ? (int)((int64_t)v[i] * GRAPH_H / most) : 0;
+    if (h < 2) h = 2;
+    d.bg_color = tint(col::ACC, v[i] > 0 ? 28 + 72 * i / (HISTORY - 1) : 10);
+    lv_area_t r = {a.x1 + i * 8, a.y2 - h + 1, a.x1 + i * 8 + 5, a.y2};
+    lv_draw_rect(layer, &d, &r);
+  }
+}
+
+// Scrolled past the headline: the speed shows beside the clock.
+static void scrolled(lv_event_t *e) {
+  lv_obj_t *l = (lv_obj_t *)lv_event_get_target(e);
+  const bool past = lv_obj_get_scroll_y(l) > GRAPH_Y - 20;
+  if (past == lv_obj_has_flag(l_top, LV_OBJ_FLAG_HIDDEN)) {
+    if (past) lv_obj_remove_flag(l_top, LV_OBJ_FLAG_HIDDEN);
+    else lv_obj_add_flag(l_top, LV_OBJ_FLAG_HIDDEN);
+  }
+}
+
+static void row_labels(lv_obj_t *p, Card &k, int i, const engine::Torrent &t, int dy, uint32_t name_col,
+                       uint32_t meta_col, uint32_t pct_col, bool percent) {
+  const int w = percent ? NAME_W : WIDE_W;
+  k.name[i] = line(p, "", &inter_17_600, name_col, PAD, 14 + dy, w);
+  k.meta[i] = cap_line(p, "", meta_col, PAD, 46 + dy, w);
+  k.pct[i] = nullptr;
+  if (percent) {
+    k.pct[i] = line(p, "", &doto_60, pct_col, W - 36 - PCT_W, 17 + dy, PCT_W, LV_TEXT_ALIGN_RIGHT);
+    cap(p, "%", pct_col == 0 ? 0 : col::SUB, W - 32, 44 + dy);
+  }
+}
+
+static void add_row(lv_obj_t *l, const engine::Torrent &t) {
+  using engine::State;
+  const int i = cards.size();
+  Card k{t.gid, t.state, t.choosing, t.checking};
+  lv_obj_t *row = clear(l, 0, LIST_Y + i * ROW_H, W, ROW_H);
+  on_click(row, open_card, i);
+  hr(row, 0);
+  const bool percent = has_percent(t), inv = lime(t);
+  const int fw = W * permille(t.done, t.total) / 1000;
+  k.fill = nullptr;
+  if (percent && !inv) {  // grey, behind the text
+    k.fill = box(row, 0, 1, fw, ROW_H - 1, 0, col::PAUSED);
+    if (fw == 0) lv_obj_add_flag(k.fill, LV_OBJ_FLAG_HIDDEN);
+  }
+  const bool quiet = t.state == State::Paused || t.state == State::Waiting || t.state == State::Done;
+  const uint32_t state = state_color(t);
+  const uint32_t meta_col = (t.state == State::Metadata || t.state == State::Error || t.state == State::Seeding ||
+                             (t.choosing && t.state == State::Paused))
+                                ? state
+                                : col::SUB;
+  row_labels(row, k, 0, t, 0, quiet && !t.choosing ? col::SUB : col::INK, meta_col,
+             t.state == State::Error ? col::WARN : quiet ? col::SUB : col::INK, percent);
+  if (!percent) icon(row, state_icon(t, 28), t.state == State::Done ? col::SUB : state, W - PAD - 28, 24);
+  k.name[1] = k.meta[1] = k.pct[1] = nullptr;
+  if (inv) {  // lime, and the same text in black, cut where the lime ends
+    k.fill = box(row, 0, 1, fw, ROW_H - 1, 0, col::ACC);
+    if (fw == 0) lv_obj_add_flag(k.fill, LV_OBJ_FLAG_HIDDEN);
+    row_labels(k.fill, k, 1, t, -1, 0, 0, 0, true);
+  }
+  row_text(k, t);
+  cards.push_back(k);
+}
+
+static lv_obj_t *fab(lv_obj_t *s, int x, const lv_image_dsc_t *img, bool solid, Click fn) {
+  lv_obj_t *b = box(s, x, FOOT + 4, 56, 56, 4, solid ? col::ACC : 0x1D1F22);
+  lv_obj_t *i = icon(b, img, solid ? 0x000000 : col::INK, 0, 0);
   lv_obj_center(i);
-  line(s, sd ? "No torrents yet" : "No SD card", &inter_17_600, theme::text, PAD, 240, CW, LV_TEXT_ALIGN_CENTER);
-  lv_obj_t *d = text(s,
-                     sd ? "Add a magnet link from your phone, or a .torrent file from the SD card."
-                        : "Downloads go to the SD card. Put one in and restart the board.",
-                     &inter_14_500, theme::muted, 64, 268);
-  lv_obj_set_width(d, W - 128);
-  lv_obj_set_style_text_align(d, LV_TEXT_ALIGN_CENTER, 0);
-  lv_obj_set_style_text_line_space(d, 3, 0);
-  if (sd) button(s, PAD, H - 18 - 52, CW, 52, "Add torrent", &ticon_plus_20, theme::accents[0], Style::Tint, go_add);
+  lv_obj_set_ext_click_area(b, 6);
+  on_click(b, fn);
+  return b;
 }
 
 void list(lv_obj_t *s) {
   cards.clear();
   for (lv_obj_t *&o : counts) o = nullptr;
-  text(s, "Torrents", &inter_22_600, theme::text, PAD, 24);
-  round_button(s, W - PAD - 44, 16, &ticon_sliders_20, theme::text, go_settings);
-  const bool can_add = snap.sd && !snap.list.empty();
-  if (can_add) round_button(s, W - PAD - 98, 16, &ticon_plus_22, theme::accents[0], go_add);
-  const int status_r = W - PAD - (can_add ? 98 : 44) - 12;
-  lv_obj_t *clock = line(s, "", &inter_14_500, theme::muted, status_r - 44, 29, 44, LV_TEXT_ALIGN_RIGHT);
-  clock_label(clock);
-  wifi = icon(s, &ticon_wifi_18, theme::muted, status_r - 44 - 26, 29);
-  battery_icon(s, status_r - 44 - 26 - 32, 32);
+  built_empty = snap.list.empty();
+  built_sd = snap.sd;
 
-  if (snap.list.empty()) {
-    l_down = text(s, "", &inter_13_500, 0, -100, 0);  // unused, for figures()
-    l_up = text(s, "", &inter_13_500, 0, -100, 0);
-    l_free = text(s, "", &inter_13_500, 0, -100, 0);
-    lv_obj_add_flag(l_down, LV_OBJ_FLAG_HIDDEN);
-    lv_obj_add_flag(l_up, LV_OBJ_FLAG_HIDDEN);
-    lv_obj_add_flag(l_free, LV_OBJ_FLAG_HIDDEN);
-    figures();
-    empty(s);
-    on_update(update);
-    return;
-  }
+  // The clock line.
+  clock_label(cap(s, "", col::SUB, PAD, 11, true));
+  l_top = cap(s, "", col::ACC, 84, 11);
+  lv_obj_add_flag(l_top, LV_OBJ_FLAG_HIDDEN);
+  battery_icon(s, W - PAD - 22, 13);
+  wifi = icon(s, &ticon_wifi_16, col::SUB, W - PAD - 22 - 12 - 16, 11);
 
-  // The speeds and free space.
-  icon(s, &ticon_down_16, theme::accents[0], PAD, 71);
-  l_down = text(s, "", &inter_13_500, theme::accents[0], PAD + 20, 71);
-  icon(s, &ticon_up_16, 0x5FD38D, PAD + 104, 71);
-  l_up = text(s, "", &inter_13_500, 0x5FD38D, PAD + 124, 71);
-  l_free = line(s, "", &inter_13_500, theme::muted, W - PAD - 120, 71, 120, LV_TEXT_ALIGN_RIGHT);
-
-  chips(s);
-  lv_obj_t *l = clear(s, PAD, LIST_Y, CW, H - LIST_Y);
+  lv_obj_t *l = clear(s, 0, TOP, W, H - TOP);
   lv_obj_add_flag(l, LV_OBJ_FLAG_SCROLLABLE);
   lv_obj_set_scroll_dir(l, LV_DIR_VER);
   lv_obj_set_scrollbar_mode(l, LV_SCROLLBAR_MODE_OFF);
-  lv_obj_set_style_pad_bottom(l, 28, 0);
+  lv_obj_set_style_pad_bottom(l, 100, 0);
+  lv_obj_add_event_cb(l, scrolled, LV_EVENT_SCROLL, nullptr);
   scroller(l);
-  for (const engine::Torrent &t : snap.list) {
-    if (!shown(t)) continue;
-    const int i = cards.size();
-    const uint32_t col = state_color(t);
-    lv_obj_t *card = box(l, 0, i * (CARD_H + GAP), CW, CARD_H, 18, theme::surface);
-    on_click(card, open_card, i);
-    Card k{t.gid, t.state, t.choosing};
-    const bool dim = t.state == engine::State::Paused && !t.choosing;
-    k.name = line(card, t.name.c_str(), &inter_15_600, dim ? theme::muted : theme::text, 16, 12, CW - 16 - 64);
-    k.bar = bar(card, 16, 37, CW - 16 - 64, 6, 0, col);
-    char b[96];
-    meta_text(t, b, sizeof b);
-    const bool coloured = t.state == engine::State::Metadata || t.state == engine::State::Error;
-    k.meta = line(card, b, &inter_13_500, coloured ? col : theme::muted, 16, 50, CW - 16 - 64);
-    k.mini = box(card, CW - 12 - 40, 19, 40, 40, 20, col);
-    lv_obj_set_style_bg_color(k.mini, tint(col), 0);
-    lv_obj_t *mi = icon(k.mini, mini_icon(t), col, 0, 0);
-    lv_obj_center(mi);
-    on_click(k.mini, mini, i);
-    bar_set(k.bar, t.state == engine::State::Metadata ? 80 : permille(t.done, t.total), bar_color(t));
-    cards.push_back(k);
-  }
-  if (cards.empty()) {
-    char b[48] = "No torrents waiting to start";
-    if (filter != NotStarted) {
-      snprintf(b, sizeof b, "No %s torrents", FILTER_NAMES[filter]);
-      for (char *q = b + 3; *q; q++) *q = tolower(*q);
+
+  // The headline.
+  cap(l, ARROW_DOWN " Down", col::ACC, PAD, 8);
+  l_num = text(l, "", &doto_100, col::INK, PAD, 30);
+  l_unit = cap(l, "", col::SUB, PAD, 112, true);
+  cap(l, ARROW_UP " Up", col::SUB, 232, 30);
+  l_up = text(l, "", &inter_22_600, col::UP, 232, 48);
+  l_free_cap = cap(l, snap.sd ? "Free" : "SD card", col::SUB, 232, 84);
+  l_free = text(l, "", &inter_22_600, snap.sd ? col::INK : col::WARN, 232, 102);
+  graph = clear(l, 0, GRAPH_Y, W, GRAPH_H);
+  lv_obj_add_event_cb(graph, graph_draw, LV_EVENT_DRAW_MAIN, nullptr);
+
+  if (built_empty) {
+    hr(l, TABS_Y);
+    line(l, snap.sd ? "No torrents yet" : "No SD card", &inter_17_600, col::INK, PAD, TABS_Y + 22, CW);
+    para(l,
+         snap.sd ? "Add a magnet link from your phone, or a .torrent file from the SD card."
+                 : "Downloads go to the SD card. Put one in and restart the board.",
+         col::SUB, PAD, TABS_Y + 52, CW - 80);
+  } else {
+    tabs(l, TABS_Y, FILTER_NAMES, nullptr, FILTERS, filter, set_filter, counts);
+    count_text();
+    for (const engine::Torrent &t : snap.list)
+      if (shown(t)) add_row(l, t);
+    if (cards.empty()) {
+      hr(l, LIST_Y);
+      line(l, FILTER_NONE[filter], &inter_15_500, col::SUB, PAD, LIST_Y + 26, CW);
+    } else {
+      hr(l, LIST_Y + (int)cards.size() * ROW_H);
     }
-    line(l, b, &inter_15_500, theme::muted, 0, 60, CW, LV_TEXT_ALIGN_CENTER);
   }
-  fade_bottom(s, PAD, H - 28, CW, 28);
+
+  fade_bottom(s, H - 110, 110);
+  fab(s, W - 16 - 56 - 8 - 56, &ticon_sliders_22, false, go_settings);
+  if (snap.sd) fab(s, W - 16 - 56, &ticon_plus_28, true, go_add);
   figures();
   on_update(update);
 }
