@@ -7,6 +7,8 @@ Arduino-ESP32 on ESP-IDF 5.5.5.
 
 The dated baseline for comparing optimisations, with the raw data and how to
 rerun it, is [benchmarks/2026-12-08-baseline.md](benchmarks/2026-12-08-baseline.md).
+Every feature checked on the board and over the web, with what was found, is in
+[benchmarks/2026-12-08-feature-tests.md](benchmarks/2026-12-08-feature-tests.md).
 
 ## Downloads
 
@@ -59,6 +61,16 @@ samples of the 123 MB `Sintel.mp4`):
 | With the torrent paused | 395 KB/s |
 | The whole 758 MB ISO, board seeding meanwhile | 384 KB/s average, 34 min |
 | Range requests (resume) | yes, `206 Partial Content` |
+| Cosmos Laundromat (220 MB), nothing downloading | 418 KB/s; all 843 pieces match the torrent's hashes |
+
+## Other timings
+
+| | |
+|---|---|
+| Seeding again: integrity check of a finished 123 MB torrent | ~80 s (~1.5 MB/s) |
+| Eject SD card: engine stopped, files closed | 0.9 s |
+| Quick settings opening | 250–280 ms |
+| Wi-Fi lost, then back and downloading | under 30 s |
 
 ## Memory
 

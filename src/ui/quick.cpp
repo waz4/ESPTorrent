@@ -242,6 +242,7 @@ static void downloads_sub() {
 }
 
 static int built_active = -1;
+static int built_down = -1, built_night = -1;  // as drawn: the web page can change them
 
 static void build() {
   if (!sheet) return;
@@ -260,6 +261,8 @@ static void build() {
   const bool wifi = net::connected();
   tile(IP, y, &ticon_wifi_22, wifi, "Wi-Fi", wifi ? net::ssid() : "Not connected", tap_wifi);
   built_active = active_count();
+  built_down = settings::v.down;
+  built_night = settings::v.night;
   const bool running = built_active > 0;
   l_dl_sub = tile(x2, y + dy2, running ? &ticon_pause_22 : &ticon_play_22, false,
                   running ? "Pause all" : "Resume all", "", tap_downloads);
@@ -366,7 +369,8 @@ void quick_tick() {
     return;
   }
   status_text();
-  if ((active_count() > 0) != (built_active > 0)) build();
+  if ((active_count() > 0) != (built_active > 0) || settings::v.down != built_down || settings::v.night != built_night)
+    build();
   else downloads_sub();
 }
 
