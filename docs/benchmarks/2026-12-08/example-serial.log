@@ -1,0 +1,135 @@
+  4.1 -- down 0 KB/s, up 0 KB/s, 3 MB free, 0 torrents
+  9.1 -- down 0 KB/s, up 0 KB/s, 3 MB free, 0 torrents
+ 14.0 -- down 0 KB/s, up 0 KB/s, 3 MB free, 0 torrents
+ 15.1 >> magnet sent
+ 15.5 [engine] add magnet:?xt=urn:btih:e75a1a6b922815d64cfa9b8904208d3a85143495&dn=debian-13.8.0-amd64-netinst.iso&tr=http%3A%2F%2Fbttracker.debian.org%3A6969%2Fannounce -> b8286f7c88fe39c0
+ 16.5 [engine] event 1 b8286f7c88fe39c0
+ 19.2 -- down 0 KB/s, up 0 KB/s, 3 MB free, 1 torrents
+ 19.2    b8286f7c88fe39c0 metadata      0%  debian-13.8.0-amd64-netinst.iso
+ 24.1 -- down 0 KB/s, up 0 KB/s, 3 MB free, 1 torrents
+ 24.1    b8286f7c88fe39c0 metadata      0%  debian-13.8.0-amd64-netinst.iso
+ 29.1 -- down 0 KB/s, up 0 KB/s, 3 MB free, 1 torrents
+ 29.1    b8286f7c88fe39c0 metadata      0%  debian-13.8.0-amd64-netinst.iso
+ 34.1 -- down 0 KB/s, up 0 KB/s, 2 MB free, 1 torrents
+ 34.1    b8286f7c88fe39c0 metadata      0%  debian-13.8.0-amd64-netinst.iso
+ 39.2 -- down 0 KB/s, up 0 KB/s, 2 MB free, 1 torrents
+ 39.2    b8286f7c88fe39c0 metadata      0%  debian-13.8.0-amd64-netinst.iso
+ 42.9 [engine] event 4 b8286f7c88fe39c0
+ 42.9 [engine] event 1 97190b6e8356611c
+ 44.2 -- down 0 KB/s, up 0 KB/s, 2 MB free, 1 torrents
+ 44.2    97190b6e8356611c downloading   0%  debian-13.8.0-amd64-netinst.iso
+ 49.1 -- down 0 KB/s, up 0 KB/s, 2 MB free, 1 torrents
+ 49.1    97190b6e8356611c downloading   0%  debian-13.8.0-amd64-netinst.iso
+ 54.0 -- down 0 KB/s, up 0 KB/s, 2 MB free, 1 torrents
+ 54.0    97190b6e8356611c downloading   0%  debian-13.8.0-amd64-netinst.iso
+ 59.2 -- down 0 KB/s, up 0 KB/s, 2 MB free, 1 torrents
+ 59.2    97190b6e8356611c downloading   0%  debian-13.8.0-amd64-netinst.iso
+ 64.2 -- down 0 KB/s, up 0 KB/s, 2 MB free, 1 torrents
+ 64.2    97190b6e8356611c downloading   0%  debian-13.8.0-amd64-netinst.iso
+ 69.1 -- down 138 KB/s, up 0 KB/s, 2 MB free, 1 torrents
+ 69.1    97190b6e8356611c downloading   0%  debian-13.8.0-amd64-netinst.iso
+ 74.2 -- down 162 KB/s, up 0 KB/s, 2 MB free, 1 torrents
+ 74.2    97190b6e8356611c downloading   0%  debian-13.8.0-amd64-netinst.iso
+ 79.1 -- down 151 KB/s, up 0 KB/s, 2 MB free, 1 torrents
+ 79.1    97190b6e8356611c downloading   0%  debian-13.8.0-amd64-netinst.iso
+ 84.1 -- down 153 KB/s, up 0 KB/s, 2 MB free, 1 torrents
+ 84.1    97190b6e8356611c downloading   0%  debian-13.8.0-amd64-netinst.iso
+ 86.6 [engine] event 5 97190b6e8356611c
+ 89.1 -- down 123 KB/s, up 0 KB/s, 2 MB free, 1 torrents
+ 89.1    97190b6e8356611c error         0%  debian-13.8.0-amd64-netinst.iso
+ 94.2 -- down 37 KB/s, up 0 KB/s, 0 MB free, 1 torrents
+ 94.2    97190b6e8356611c error         0%  debian-13.8.0-amd64-netinst.iso
+ 99.2 -- down 0 KB/s, up 0 KB/s, 0 MB free, 1 torrents
+ 99.2    97190b6e8356611c error         0%  debian-13.8.0-amd64-netinst.iso
+104.2 -- down 0 KB/s, up 0 KB/s, 0 MB free, 1 torrents
+104.2    97190b6e8356611c error         0%  debian-13.8.0-amd64-netinst.iso
+109.2 -- down 0 KB/s, up 0 KB/s, 0 MB free, 1 torrents
+109.2    97190b6e8356611c error         0%  debian-13.8.0-amd64-netinst.iso
+114.1 -- down 0 KB/s, up 0 KB/s, 0 MB free, 1 torrents
+114.1    97190b6e8356611c error         0%  debian-13.8.0-amd64-netinst.iso
+119.1 -- down 0 KB/s, up 0 KB/s, 0 MB free, 1 torrents
+119.1    97190b6e8356611c error         0%  debian-13.8.0-amd64-netinst.iso
+124.2 -- down 0 KB/s, up 0 KB/s, 0 MB free, 1 torrents
+124.2    97190b6e8356611c error         0%  debian-13.8.0-amd64-netinst.iso
+129.2 -- down 0 KB/s, up 0 KB/s, 0 MB free, 1 torrents
+129.2    97190b6e8356611c error         0%  debian-13.8.0-amd64-netinst.iso
+134.2 -- down 0 KB/s, up 0 KB/s, 0 MB free, 1 torrents
+134.2    97190b6e8356611c error         0%  debian-13.8.0-amd64-netinst.iso
+139.1 -- down 0 KB/s, up 0 KB/s, 0 MB free, 1 torrents
+139.1    97190b6e8356611c error         0%  debian-13.8.0-amd64-netinst.iso
+144.1 -- down 0 KB/s, up 0 KB/s, 0 MB free, 1 torrents
+144.1    97190b6e8356611c error         0%  debian-13.8.0-amd64-netinst.iso
+149.1 -- down 0 KB/s, up 0 KB/s, 0 MB free, 1 torrents
+149.1    97190b6e8356611c error         0%  debian-13.8.0-amd64-netinst.iso
+154.1 -- down 0 KB/s, up 0 KB/s, 0 MB free, 1 torrents
+154.1    97190b6e8356611c error         0%  debian-13.8.0-amd64-netinst.iso
+159.2 -- down 0 KB/s, up 0 KB/s, 0 MB free, 1 torrents
+159.2    97190b6e8356611c error         0%  debian-13.8.0-amd64-netinst.iso
+164.2 -- down 0 KB/s, up 0 KB/s, 0 MB free, 1 torrents
+164.2    97190b6e8356611c error         0%  debian-13.8.0-amd64-netinst.iso
+169.1 -- down 0 KB/s, up 0 KB/s, 0 MB free, 1 torrents
+169.1    97190b6e8356611c error         0%  debian-13.8.0-amd64-netinst.iso
+174.1 -- down 0 KB/s, up 0 KB/s, 0 MB free, 1 torrents
+174.1    97190b6e8356611c error         0%  debian-13.8.0-amd64-netinst.iso
+179.1 -- down 0 KB/s, up 0 KB/s, 0 MB free, 1 torrents
+179.1    97190b6e8356611c error         0%  debian-13.8.0-amd64-netinst.iso
+184.3 -- down 0 KB/s, up 0 KB/s, 0 MB free, 1 torrents
+184.3    97190b6e8356611c error         0%  debian-13.8.0-amd64-netinst.iso
+189.2 -- down 0 KB/s, up 0 KB/s, 0 MB free, 1 torrents
+189.2    97190b6e8356611c error         0%  debian-13.8.0-amd64-netinst.iso
+194.1 -- down 0 KB/s, up 0 KB/s, 0 MB free, 1 torrents
+194.1    97190b6e8356611c error         0%  debian-13.8.0-amd64-netinst.iso
+199.1 -- down 0 KB/s, up 0 KB/s, 0 MB free, 1 torrents
+199.3    97190b6e8356611c error         0%  debian-13.8.0-amd64-netinst.iso
+204.2 -- down 0 KB/s, up 0 KB/s, 0 MB free, 1 torrents
+204.2    97190b6e8356611c error         0%  debian-13.8.0-amd64-netinst.iso
+209.2 -- down 0 KB/s, up 0 KB/s, 0 MB free, 1 torrents
+209.2    97190b6e8356611c error         0%  debian-13.8.0-amd64-netinst.iso
+214.1 -- down 0 KB/s, up 0 KB/s, 0 MB free, 1 torrents
+214.1    97190b6e8356611c error         0%  debian-13.8.0-amd64-netinst.iso
+219.2 -- down 0 KB/s, up 0 KB/s, 0 MB free, 1 torrents
+219.2    97190b6e8356611c error         0%  debian-13.8.0-amd64-netinst.iso
+224.1 -- down 0 KB/s, up 0 KB/s, 0 MB free, 1 torrents
+224.1    97190b6e8356611c error         0%  debian-13.8.0-amd64-netinst.iso
+229.1 -- down 0 KB/s, up 0 KB/s, 0 MB free, 1 torrents
+229.1    97190b6e8356611c error         0%  debian-13.8.0-amd64-netinst.iso
+234.2 -- down 0 KB/s, up 0 KB/s, 0 MB free, 1 torrents
+234.2    97190b6e8356611c error         0%  debian-13.8.0-amd64-netinst.iso
+239.2 -- down 0 KB/s, up 0 KB/s, 0 MB free, 1 torrents
+239.2    97190b6e8356611c error         0%  debian-13.8.0-amd64-netinst.iso
+244.1 -- down 0 KB/s, up 0 KB/s, 0 MB free, 1 torrents
+244.1    97190b6e8356611c error         0%  debian-13.8.0-amd64-netinst.iso
+249.1 -- down 0 KB/s, up 0 KB/s, 0 MB free, 1 torrents
+249.1    97190b6e8356611c error         0%  debian-13.8.0-amd64-netinst.iso
+254.1 -- down 0 KB/s, up 0 KB/s, 0 MB free, 1 torrents
+254.1    97190b6e8356611c error         0%  debian-13.8.0-amd64-netinst.iso
+259.1 -- down 0 KB/s, up 0 KB/s, 0 MB free, 1 torrents
+259.1    97190b6e8356611c error         0%  debian-13.8.0-amd64-netinst.iso
+264.1 -- down 0 KB/s, up 0 KB/s, 0 MB free, 1 torrents
+264.1    97190b6e8356611c error         0%  debian-13.8.0-amd64-netinst.iso
+269.1 -- down 0 KB/s, up 0 KB/s, 0 MB free, 1 torrents
+269.1    97190b6e8356611c error         0%  debian-13.8.0-amd64-netinst.iso
+274.1 -- down 0 KB/s, up 0 KB/s, 0 MB free, 1 torrents
+274.1    97190b6e8356611c error         0%  debian-13.8.0-amd64-netinst.iso
+279.3 -- down 0 KB/s, up 0 KB/s, 0 MB free, 1 torrents
+279.3    97190b6e8356611c error         0%  debian-13.8.0-amd64-netinst.iso
+284.2 -- down 0 KB/s, up 0 KB/s, 0 MB free, 1 torrents
+284.2    97190b6e8356611c error         0%  debian-13.8.0-amd64-netinst.iso
+289.2 -- down 0 KB/s, up 0 KB/s, 0 MB free, 1 torrents
+289.2    97190b6e8356611c error         0%  debian-13.8.0-amd64-netinst.iso
+294.2 -- down 0 KB/s, up 0 KB/s, 0 MB free, 1 torrents
+294.2    97190b6e8356611c error         0%  debian-13.8.0-amd64-netinst.iso
+299.2 -- down 0 KB/s, up 0 KB/s, 0 MB free, 1 torrents
+299.2    97190b6e8356611c error         0%  debian-13.8.0-amd64-netinst.iso
+304.2 -- down 0 KB/s, up 0 KB/s, 0 MB free, 1 torrents
+304.2    97190b6e8356611c error         0%  debian-13.8.0-amd64-netinst.iso
+309.2 -- down 0 KB/s, up 0 KB/s, 0 MB free, 1 torrents
+309.2    97190b6e8356611c error         0%  debian-13.8.0-amd64-netinst.iso
+314.2 -- down 0 KB/s, up 0 KB/s, 0 MB free, 1 torrents
+314.2    97190b6e8356611c error         0%  debian-13.8.0-amd64-netinst.iso
+319.1 -- down 0 KB/s, up 0 KB/s, 0 MB free, 1 torrents
+319.1    97190b6e8356611c error         0%  debian-13.8.0-amd64-netinst.iso
+324.2 -- down 0 KB/s, up 0 KB/s, 0 MB free, 1 torrents
+324.2    97190b6e8356611c error         0%  debian-13.8.0-amd64-netinst.iso
+329.2 -- down 0 KB/s, up 0 KB/s, 0 MB free, 1 torrents
+329.2    97190b6e8356611c error         0%  debian-13.8.0-amd64-netinst.iso

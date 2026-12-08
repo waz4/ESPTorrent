@@ -5,6 +5,9 @@ Measured on a Waveshare ESP32-S3-Touch-AMOLED-1.8 (ESP32-S3R8, 8 MB PSRAM,
 extender, Lisbon, December 2026. Firmware: ESPTorrent on aria2-embedded 0.1.0,
 Arduino-ESP32 on ESP-IDF 5.5.5.
 
+The dated baseline for comparing optimisations, with the raw data and how to
+rerun it, is [benchmarks/2026-12-08-baseline.md](benchmarks/2026-12-08-baseline.md).
+
 ## Downloads
 
 Test torrent: `debian-13.8.0-amd64-netinst.iso`, 758 MB, added as a magnet with
@@ -70,8 +73,9 @@ each. Normal updates redraw only what changed and are much cheaper.
 
 | Screen | ms per full frame | fps |
 |---|---|---|
-| Home (speed graph, list) | 82–86 | 12 |
-| One torrent | 53 | 19 |
+| Home (speed graph, list) | 86 | 12 |
+| One torrent | 82 | 12 |
+| Meta | 53 | 19 |
 | Standby clock | 44 | 23 |
 
 Sending a frame to the display takes about 30–36 ms of that, alongside drawing.
