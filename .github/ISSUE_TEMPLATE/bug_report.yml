@@ -1,0 +1,29 @@
+name: Bug report
+description: Something on the board or the web page does not work
+labels: [bug]
+body:
+  - type: dropdown
+    id: board
+    attributes:
+      label: Board
+      options: [Waveshare ESP32-S3-Touch-AMOLED-1.8, Waveshare ESP32-S3-Touch-LCD-3.49, Other]
+    validations: {required: true}
+  - type: input
+    id: version
+    attributes:
+      label: Firmware version or commit
+    validations: {required: true}
+  - type: input
+    id: card
+    attributes:
+      label: SD card (size, FAT32 or exFAT)
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened, and what you expected
+    validations: {required: true}
+  - type: textarea
+    id: log
+    attributes:
+      label: Serial log (115200 baud)
+      render: text

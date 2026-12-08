@@ -1,0 +1,1008 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="color-scheme" content="dark">
+<meta name="theme-color" content="#000000">
+<title>ESPTorrent</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Crect width='24' height='24' fill='%23C6F135'/%3E%3Cpath d='M12 5v13M18 12l-6 6-6-6' stroke='%23000' stroke-width='3' fill='none'/%3E%3C/svg%3E">
+<style>
+/* The board's look (src/ui/ui.h): square and full-bleed on black, lime for what
+   is downloading, dot-matrix figures, capital monospace labels. The two fonts
+   are in the page itself (tools/embed_web_fonts.py), so it needs
+   nothing from the internet. */
+/*FONTS*/
+@font-face{font-family:"Doto";font-weight:900;src:url(data:font/woff2;base64,d09GMgABAAAAAANIAA4AAAAAGngAAALxAAEAAAAAAAAAAAAAAAAAAAAAAAAAAAAAGhYGYD9TVEFUQABgEQgKrWSxPAE2AiQDOAskAAQgBYEGByAMBxs4GyCO1E63fDHHw/drfZ77ugd7eNEBsUIFyAGWzAq4/Feh2VTiouKmfBht+m0L3KtorE5bykwSg0w//mr6NfHCE3R3U7puCjQP05qm6+3vsDSRAG8KNMA8kDShRGain4WhZNsISYGH9rBYE5e+XgnsagItQBJCT8jT4exhFdKT6Saenv7h+NKySPVmKpqNlLJ6qiEAYOnSbSt8Zqr12ftllezhWIiA+DfdxFSEUJcwXsJMae+unVsC9166fFeEkOsJpChACPSzh0FChvEygfFy2yV1dQlTzbK+LC+zqFP+Vn7j8J3lqGho6anp6shlCk1JVQhRlroIfTAdH1O8R6sPyEFS1zfQUdHV1pUrdNXQ1dXKh9P9IcnO4xxptOtn243WoSgUUTg4fWKn4skHuP+BonjqgYgHHmgWMs/TFtpKb9AyNUbcjwPuX4a7ub8/aJ7XwP1NnhK3LLP9zh2zLHBjKoRZyPvXde4UiCzsd1Z6euXnynu/QlcsHKpBnDjkl3En8xP2n/0Kj3r5rBIzNLJzIPC6qwOwn3Wg2/2C3G8rYQXtWLZg7PmxE8sWbl/o8uWjo9z8aH9ybj7xc+FW8r4Qhwlr9aUPnaOJaxv4g5Z56F0aX6ESKwam9MmHXshtjf5MwMiU2OB5LwOHKyFTItHfH3TkMrcMHebt51SetK5ky1ofAS/D27yH4BT+Rl/AyhwattBMUZBucJS6sG/bOp63mSGFGZYO+zborXU5L1wSzmMyPqlq9B/SQEyH7GcMK4aK+mBeYQgyfyK0YgkcdltFldZfWOiHJT/w6YniZ+u3FVi6Fv/RfQPg0+H9AsE/+b6/T3U3/ldP2Y/w9auNt+CHaTsfVfl/FH9kD6MqgeDPm1Y6rBCxfMmPRm8R/1oez7uiNNC7cGfvuml6oB/LDTYQ+rmKTUDkDUmHr9G+pk5cMDA5FlrmX1boWG0vwoJCT6FXOhzNFcxkiHMdEWz7KrKgoD4Aytcsd7T7wygfGcufAQAA) format("woff2")}
+@font-face{font-family:"JBM";font-weight:500;src:url(data:font/woff2;base64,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) format("woff2")}
+@font-face{font-family:"JBM";font-weight:700;src:url(data:font/woff2;base64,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) format("woff2")}
+/*END FONTS*/
+:root{
+  --bg:#000;--ink:#F3F3EE;--sub:#8F939A;--dim:#565A61;--hair:#1F2124;--line:#2E3136;--block:#17191B;--paused:#24272B;--press:#1A1C1F;
+  --acc:#C6F135;--up:#7CC4FF;--warn:#FF6A3D;
+  --mono:"JBM",ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;--dot:"Doto",var(--mono);
+  --gut:20px;
+}
+*{box-sizing:border-box}
+html{background:var(--bg);-webkit-text-size-adjust:100%}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.4 Inter,system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;
+  font-variant-numeric:tabular-nums;-webkit-font-smoothing:antialiased;min-height:100vh}
+button,input,textarea{font:inherit;color:inherit}
+a{color:inherit;text-decoration:none}
+button{cursor:pointer;border:0;background:none;padding:0;text-align:inherit}
+a,button,label,input{-webkit-tap-highlight-color:transparent;touch-action:manipulation}
+button:disabled{cursor:default}
+:focus-visible{outline:2px solid var(--acc);outline-offset:2px}
+svg.i{width:22px;height:22px;flex:none;fill:none;stroke:currentColor;stroke-width:2.2;stroke-linecap:square;stroke-linejoin:miter}
+svg.i.s{width:16px;height:16px}svg.i.l{width:30px;height:30px}
+.hidden{display:none!important}
+.m,.mb{font:500 12.5px/16px var(--mono);letter-spacing:.07em;text-transform:uppercase}
+.mb{font-weight:700}
+.n{font-family:var(--dot);font-weight:900;line-height:.8;letter-spacing:-.02em}
+.sub{color:var(--sub)}.dim{color:var(--dim)}.acc{color:var(--acc)}.upc{color:var(--up)}.warn{color:var(--warn)}
+.cut{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-width:0}
+
+/* ---- The page: headline, filters and list; beside them (wide) or instead of them (narrow), one thing ---- */
+#hero{position:relative;padding:20px var(--gut) 0;overflow:hidden}
+#hero .fig{display:flex;align-items:flex-end;gap:10px;margin:8px 0 12px}
+#hero .n{font-size:96px;margin-left:-2px}
+#hero .rest{display:flex;gap:26px;padding-bottom:60px}
+#gr{position:absolute;left:0;right:0;bottom:0;height:44px;display:flex;align-items:flex-end;gap:2px}
+#gr i{flex:1;background:var(--acc);min-height:2px}
+#omni{display:none}
+#nav{display:flex;align-items:stretch;height:46px;border-bottom:1px solid var(--hair);padding:0 var(--gut);gap:20px;overflow-x:auto;scrollbar-width:none}
+#nav::-webkit-scrollbar{display:none}
+#nav button,#nav a{flex:none;display:flex;align-items:center;gap:6px;color:var(--dim);border-bottom:2px solid transparent;margin-bottom:-1px}
+#nav .on{color:var(--ink);border-color:var(--acc)}
+#nav i{font-style:normal;font-weight:500;color:var(--dim)}
+#nav .wide{display:none}
+#nav .sp{flex:1}
+#tabbar{position:fixed;left:0;right:0;bottom:0;z-index:5;display:flex;background:#000;border-top:1px solid var(--hair);padding-bottom:env(safe-area-inset-bottom)}
+#tabbar a{flex:1;height:58px;display:grid;place-items:center;color:var(--dim)}
+#tabbar a.on{color:var(--acc)}
+#fab{position:fixed;right:16px;bottom:calc(74px + env(safe-area-inset-bottom));z-index:5;width:60px;height:60px;border-radius:4px;background:var(--acc);color:#000;display:grid;place-items:center}
+#fab svg{width:28px;height:28px;stroke-width:3}
+#listpane{padding-bottom:calc(150px + env(safe-area-inset-bottom))}
+#side{padding:14px var(--gut) calc(96px + env(safe-area-inset-bottom));min-width:0}
+body.side #hero,body.side #nav,body.side #listpane,body.side #fab{display:none}
+body:not(.side) #side{display:none}
+
+/* ---- A torrent's row: its own progress bar ---- */
+.row{position:relative;display:block;height:84px;border-bottom:1px solid var(--hair);overflow:hidden}
+.row:hover{background:#0B0C0D}
+.row:active{background:var(--press)}
+.row.sel{box-shadow:inset 4px 0 0 var(--ink)}
+.lay{position:absolute;inset:0;display:grid;grid-template-columns:minmax(0,1fr) auto;grid-template-rows:auto auto;align-content:center;column-gap:14px;row-gap:6px;padding:0 var(--gut)}
+.rn{font-weight:600;font-size:17px;line-height:22px}
+.rf{grid-row:1/3;grid-column:2;display:flex;align-items:flex-end;gap:3px;align-self:center}
+.rf .n{font-size:56px}
+.rf .m{padding-bottom:1px;color:var(--sub)}
+.gf,.inv{position:absolute;inset:0;transition:clip-path .6s ease}
+.gf{background:var(--paused)}
+.inv{background:var(--acc);color:#000}
+.inv .m{color:#000!important}
+.quiet .rn,.quiet .rf{color:var(--sub)}
+.empty{padding:28px var(--gut)}
+.empty b{display:block;font-size:17px;margin-bottom:6px}
+.empty p{margin:0 0 18px;color:var(--sub);max-width:320px;font-size:15px}
+
+/* ---- Blocks ---- */
+.btn{height:56px;border-radius:4px;padding:0 18px;display:inline-flex;align-items:center;justify-content:center;gap:10px;border:1px solid var(--line);
+  font:700 14px var(--mono);letter-spacing:.08em;text-transform:uppercase;white-space:nowrap}
+.btn:hover:not(:disabled){background:var(--press)}
+.btn:active:not(:disabled){background:#25282C}
+.btn.pri{background:var(--acc);border-color:var(--acc);color:#000}
+.btn.pri:hover:not(:disabled){background:#D6FF4A}
+.btn.upb{background:var(--up);border-color:var(--up);color:#000}
+.btn.bad{color:var(--warn)}
+.btn.badb{background:var(--warn);border-color:var(--warn);color:#000}
+.btn:disabled{color:var(--dim);background:none;border-color:var(--hair)}
+.btn.wide{width:100%}
+.btn.small{height:40px;padding:0 12px;font-size:12.5px}
+.sq{width:48px;height:48px;border:1px solid var(--line);border-radius:4px;display:grid;place-items:center;flex:none}
+.sq:hover{background:var(--press)}
+.top{display:flex;align-items:center;gap:14px;min-height:48px;margin-bottom:14px}
+.top .mb{flex:1}
+.rule{border-top:1px solid var(--hair)}
+.bleed{margin-left:calc(var(--gut) * -1);margin-right:calc(var(--gut) * -1)}
+
+/* ---- One torrent ---- */
+.dname{font-size:20px;font-weight:600;line-height:1.3;margin:4px 0 14px;overflow-wrap:anywhere}
+.big{display:flex;align-items:flex-end;gap:8px}
+.big .n{font-size:132px;margin-left:-3px}
+.big .pc{font-size:48px;color:var(--sub);padding-bottom:1px}
+.pbar{height:12px;background:var(--block);margin-top:14px}
+.pbar i{display:block;height:100%;background:var(--acc);transition:width .6s ease}
+.grid{display:grid;grid-template-columns:1fr 1fr;border-bottom:1px solid var(--hair)}
+.grid div{padding:12px 0 12px var(--gut);border-top:1px solid var(--hair);min-width:0}
+.grid div:nth-child(odd){border-right:1px solid var(--hair)}
+.grid div:first-child,.grid div:nth-child(2){border-top:0}
+.grid b{display:block;font-size:21px;font-weight:600;margin-top:4px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.acts{display:flex;gap:8px;margin:16px 0 0;flex-wrap:wrap}
+.acts .btn{flex:1}
+h3{font:500 12.5px/16px var(--mono);letter-spacing:.07em;text-transform:uppercase;color:var(--sub);margin:30px 0 10px;display:flex;align-items:center;gap:10px}
+h3 span{flex:1}
+
+/* ---- File rows ---- */
+.frow{display:flex;align-items:center;gap:12px;min-height:60px;padding:8px var(--gut);border-top:1px solid var(--hair)}
+.frow .nm{flex:1;min-width:0}
+.frow .name{font-weight:600;font-size:16px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.frow.off .name{color:var(--sub)}
+.frow .tw{width:36px;height:36px;display:grid;place-items:center;color:var(--sub);flex:none;transition:transform .15s}
+.frow .tw.open{transform:rotate(90deg)}
+.fbar{height:4px;background:var(--block);margin-top:7px}
+.fbar>i{display:block;height:100%;background:var(--acc)}
+.box{width:26px;height:26px;border-radius:3px;border:2px solid #3A3E44;display:grid;place-items:center;flex:none;color:#000}
+.box.on,.box.some{background:var(--acc);border-color:var(--acc)}
+.box svg{width:18px;height:18px;stroke-width:3.4}
+a.frow:hover,button.frow:hover{background:#0B0C0D}
+.foot{position:sticky;bottom:calc(58px + env(safe-area-inset-bottom));margin:0 calc(var(--gut) * -1);padding:12px var(--gut);background:#000;border-top:1px solid var(--line);display:flex;align-items:center;gap:12px}
+.foot .sum{flex:1;min-width:0;display:flex;align-items:flex-end;gap:6px;flex-wrap:wrap}
+.foot .n{font-size:46px}
+.foot .btn{min-width:130px}
+
+/* ---- Forms ---- */
+textarea,input[type=password],input[type=text]{width:100%;border-radius:4px;border:1px solid var(--line);background:#000;padding:14px;outline:0}
+textarea{min-height:120px;resize:vertical;font:13px/1.5 var(--mono);overflow-wrap:anywhere;display:block}
+textarea:focus,input:focus{border-color:var(--acc)}
+.drop{display:block;border:1px dashed var(--line);border-radius:4px;padding:28px 16px;text-align:center;color:var(--sub);cursor:pointer}
+.drop:hover,.drop.over{border-color:var(--acc);color:var(--ink)}
+.msg{border:1px solid var(--acc);color:var(--acc);border-radius:4px;padding:12px 14px;margin:0 0 14px;font-size:15px}
+.msg.err{border-color:var(--warn);color:var(--warn)}
+.gap{height:10px}
+.note{color:var(--sub);font-size:14px;margin:12px 0 0}
+.pills{display:grid;grid-template-columns:repeat(4,1fr);gap:6px}
+.pill{height:48px;border-radius:4px;border:1px solid var(--line);font:700 12.5px var(--mono);letter-spacing:.05em;text-transform:uppercase;text-align:center}
+.pill.on{background:var(--acc);border-color:var(--acc);color:#000}
+.pill:hover:not(.on){background:var(--press)}
+.set{padding:18px 0;border-top:1px solid var(--hair)}
+.set .hd{display:flex;align-items:center;gap:8px;margin-bottom:12px}
+.set .hd .m{flex:1;color:var(--sub)}
+.togrow{display:flex;align-items:center;gap:12px;width:100%}
+.togrow>span:first-child{flex:1;min-width:0}
+.togrow b{font-weight:600;display:block;margin-bottom:4px}
+.tog{width:52px;height:30px;border-radius:4px;border:1px solid var(--line);position:relative;flex:none}
+.tog::after{content:"";position:absolute;top:3px;left:3px;width:22px;height:22px;border-radius:2px;background:var(--sub);transition:left .15s}
+.tog.on{background:var(--acc);border-color:var(--acc)}
+.tog.on::after{left:25px;background:#000}
+.store{height:12px;background:var(--block);display:flex;gap:2px;margin:14px calc(var(--gut) * -1) 10px}
+.store i{display:block;height:100%}
+.crumb{color:var(--sub);margin:0 0 14px;display:block}
+.crumb a{color:var(--acc)}
+
+/* ---- Signing in ---- */
+#app{grid-column:1/-1;grid-row:1/-1}
+.login{min-height:100vh;display:grid;place-items:center;padding:24px var(--gut)}
+.login>div{width:100%;max-width:360px}
+.login .n{font-size:72px;color:var(--acc);display:block;margin:10px 0 26px -2px}
+.login form{display:flex;flex-direction:column;gap:10px}
+
+dialog{background:#0D0E0F;color:var(--ink);border:1px solid var(--line);border-radius:4px;padding:20px;width:min(420px,calc(100vw - 32px))}
+dialog::backdrop{background:rgba(0,0,0,.75)}
+dialog b{font-size:18px;display:block;margin:10px 0 18px;overflow-wrap:anywhere}
+dialog .btn{width:100%;margin-top:8px}
+.toast{position:fixed;left:50%;bottom:calc(80px + env(safe-area-inset-bottom));transform:translateX(-50%);background:var(--ink);color:#000;padding:12px 18px;border-radius:4px;
+  font:700 12.5px var(--mono);letter-spacing:.06em;text-transform:uppercase;max-width:calc(100vw - 32px);z-index:9;text-align:center}
+.toast.err{background:var(--warn)}
+.hx{position:fixed;left:-200px;top:0;opacity:0;pointer-events:none}
+.dropping::after{content:"DROP THE .TORRENT TO ADD IT";position:fixed;inset:0;z-index:20;display:grid;place-items:center;background:rgba(0,0,0,.82);
+  border:2px dashed var(--acc);color:var(--acc);font:700 16px var(--mono);letter-spacing:.1em;pointer-events:none}
+
+/* ---- A computer: the list stays, and the thing you opened sits beside it ---- */
+@media (min-width:980px){
+  :root{--gut:28px}
+  body{display:grid;grid-template-columns:minmax(0,1fr) 480px;grid-template-rows:auto auto 1fr;min-height:100vh}
+  #hero{grid-column:1/3;display:flex;align-items:flex-start;gap:48px;padding-top:24px;border-bottom:1px solid var(--hair);min-height:176px}
+  #hero>*{position:relative}
+  #hero .fig{margin:8px 0 26px}
+  #hero .n{font-size:110px}
+  #hero .rest{padding:28px 0 0;gap:44px}
+  #hero .rest .v{display:block;font:600 26px/1 Inter,system-ui,sans-serif;margin-top:10px;letter-spacing:0;text-transform:none}
+  #gr{position:absolute!important;height:112px;gap:3px;opacity:.22}
+  #omni{display:flex;margin:22px 0 0 auto;width:min(440px,36vw);height:52px;border:1px solid var(--line);border-radius:4px;background:#000;align-items:center}
+  #omni input{flex:1;border:0;background:none;padding:0 14px;font:500 12.5px var(--mono);letter-spacing:.04em;min-width:0}
+  #omni input::placeholder{color:var(--sub);text-transform:uppercase}
+  #omni:focus-within{border-color:var(--acc)}
+  #omni kbd{font:500 12px var(--mono);border:1px solid var(--line);border-radius:3px;padding:3px 7px;margin-right:12px;color:var(--sub)}
+  #nav{grid-column:1;gap:26px;height:50px}
+  #nav .wide{display:flex}
+  #listpane{grid-column:1;padding-bottom:40px}
+  #side,body:not(.side) #side{display:block;grid-column:2;grid-row:2/4;border-left:1px solid var(--hair);padding:22px var(--gut) 40px;position:sticky;top:0;max-height:100vh;overflow-y:auto;align-self:start}
+  body.side #hero,body.side #nav,body.side #listpane{display:revert}
+  body.side #hero{display:flex}body.side #nav{display:flex}
+  #tabbar,#fab,body.side #fab{display:none}
+  .foot{bottom:-40px}
+  .toast{bottom:28px}
+  .back{display:none}
+}
+@media (max-width:400px){#hero .n{font-size:84px}.big .n{font-size:112px}.rf .n{font-size:50px}}
+</style>
+</head>
+<body>
+<div id="app"></div>
+<dialog id="dlg"></dialog>
+<div id="toast" class="toast hidden"></div>
+
+<script>
+"use strict";
+// ---- Icons (Lucide, ISC licence) ----
+const P = {
+  down:'<path d="M12 5v14"/><path d="m19 12-7 7-7-7"/>',
+  up:'<path d="m5 12 7-7 7 7"/><path d="M12 19V5"/>',
+  plus:'<path d="M5 12h14"/><path d="M12 5v14"/>',
+  sliders:'<path d="M4 21v-7M4 10V3M12 21v-9M12 8V3M20 21v-5M20 12V3M2 14h4M10 8h4M18 16h4"/>',
+  pause:'<path d="M8 5v14M16 5v14"/>',
+  play:'<path d="M7 4l12 8-12 8z"/>',
+  retry:'<path d="M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8"/><path d="M3 3v5h5"/>',
+  left:'<path d="m15 18-6-6 6-6"/>', right:'<path d="m9 18 6-6-6-6"/>',
+  x:'<path d="M18 6 6 18"/><path d="m6 6 12 12"/>', check:'<path d="M20 6 9 17l-5-5"/>', minus:'<path d="M5 12h14"/>',
+  folder:'<path d="M20 20a2 2 0 0 0 2-2V8a2 2 0 0 0-2-2h-7.9a2 2 0 0 1-1.69-.9L9.6 3.9A2 2 0 0 0 7.93 3H4a2 2 0 0 0-2 2v13a2 2 0 0 0 2 2Z"/>',
+  file:'<path d="M15 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7Z"/><path d="M14 2v4a2 2 0 0 0 2 2h4"/>',
+  trash:'<path d="M3 6h18"/><path d="M19 6v14c0 1-1 2-2 2H7c-1 0-2-1-2-2V6"/><path d="M8 6V4c0-1 1-2 2-2h4c1 0 2 1 2 2v2"/>',
+  magnet:'<path d="m6 15-4-4 6.75-6.77a7.79 7.79 0 0 1 11 11L13 22l-4-4 6.39-6.36a2.14 2.14 0 0 0-3-3L6 15"/><path d="m5 8 4 4"/><path d="m12 15 4 4"/>',
+  upload:'<path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><path d="m17 8-5-5-5 5"/><path d="M12 3v12"/>',
+  dl:'<path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><path d="m7 10 5 5 5-5"/><path d="M12 15V3"/>',
+};
+const ic = (n, c='') => `<svg class="i ${c}" viewBox="0 0 24 24" aria-hidden="true">${P[n]}</svg>`;
+const esc = s => String(s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const $ = s => document.querySelector(s);
+// Sets a part of the page only when it changed, so a click is not lost to a redraw.
+function put(el, html) { if (!el || el._h === html) return false; el.innerHTML = html; el._h = html; return true; }
+const wide = matchMedia('(min-width:980px)');
+
+// ---- Formatting, as the board's screens ----
+function bytes(v) {
+  const u = ['B','KB','MB','GB','TB']; let i = 0;
+  while (v >= 1024 && i < u.length - 1) { v /= 1024; i++; }
+  return i === 0 ? `${Math.round(v)} B` : `${v < 10 ? v.toFixed(1).replace(/\.0$/, '') : Math.round(v)} ${u[i]}`;
+}
+const speed = v => `${bytes(v).replace(/^0 B$/, '0 KB')}/s`;
+// At most three characters and a unit, for the dot matrix: ["2.4","MB/S"].
+function fig(v, units) {
+  let u = 0;
+  while (u < units.length - 1 && v >= 999.5) { v /= 1024; u++; }
+  return [u > 0 && v < 9.95 ? v.toFixed(1) : String(Math.round(v)), units[u]];
+}
+const figSpeed = v => fig(v / 1024, ['KB/S','MB/S','GB/S']);
+const figBytes = v => fig(v, ['B','KB','MB','GB','TB']);
+function of(done, total) {
+  const a = bytes(done).split(' '), b = bytes(total).split(' ');
+  return a[1] === b[1] ? `${a[0]}/${b[0]} ${b[1]}` : `${a.join(' ')}/${b.join(' ')}`;
+}
+function eta(left, sp) {
+  if (!sp || left <= 0) return '';
+  const s = Math.round(left / sp);
+  if (s < 60) return `${s} s`;
+  if (s < 3600) return `${Math.round(s / 60)} min`;
+  const h = Math.floor(s / 3600), m = Math.round((s % 3600) / 60);
+  return h >= 48 ? `${Math.round(h / 24)} days` : `${h} h${m ? ` ${m} min` : ''}`;
+}
+const pct = t => t.total > 0 ? Math.floor(t.done * 100 / t.total) : 0;
+const ratio = t => t.total ? t.uploaded / t.total : 0;
+const COL = {metadata:'var(--acc)',downloading:'var(--acc)',seeding:'var(--up)',done:'var(--ink)',error:'var(--warn)',waiting:'var(--sub)',paused:'var(--sub)'};
+const color = t => t.choosing ? 'var(--acc)' : COL[t.state];
+function word(t) {
+  if (t.choosing && t.state === 'paused') return 'Choose files';
+  if (t.checking) return 'Checking files';
+  if (t.state === 'error') return t.error === 9 ? 'SD card full' : t.error === -1 ? 'Lost' : t.error === -2 ? 'File over 4 GB' : 'Error';
+  return {metadata:'Getting file list',downloading:'Downloading',waiting:'Waiting',paused:'Paused',seeding:'Seeding',done:'Done'}[t.state];
+}
+const stIcon = t => t.choosing ? 'right' : ({metadata:'magnet',downloading:'down',seeding:'up',done:'check',error:'retry'}[t.state] || 'pause');
+// Paused with all of it on the card: resuming it seeds.
+const complete = t => t.state === 'paused' && !t.choosing && t.total > 0 && t.done === t.total;
+
+// ---- The board ----
+let S = null;               // the latest /api/state
+let known = null;           // gids before an add, to open the new one
+let toastTimer = 0;
+const G = [];               // the download speed, a sample a poll, for the graph
+
+async function api(path, form, body) {
+  const opt = {cache: 'no-store'};
+  if (form || body) {
+    opt.method = 'POST';
+    opt.headers = {'X-ESPT': '1'};
+    opt.body = body || new URLSearchParams(form);
+  }
+  let r;
+  try { r = await fetch('/api/' + path, opt); }
+  catch (e) { throw new Error('The board did not answer.'); }
+  let j = {};
+  try { j = await r.json(); } catch (e) {}
+  if (r.status === 401 && path !== 'login') { signedOut(); throw new Error(j.error || 'Sign in first.'); }
+  if (!r.ok) throw new Error(j.error || `Something went wrong (${r.status}).`);
+  return j;
+}
+// ---- Haptics ----
+// Android: the Vibration API. iPhone (Safari 18+): no API, but flipping a hidden
+// switch control during a tap gives the system's own tick.
+let hx = null;
+function haptic(kind = 'tap') {
+  try {
+    if (navigator.vibrate) {
+      navigator.vibrate(kind === 'err' ? [30, 60, 30] : kind === 'ok' ? [12, 50, 12] : 10);
+      return;
+    }
+    if (!hx) {
+      hx = document.createElement('label');
+      hx.className = 'hx'; hx.setAttribute('aria-hidden', 'true');
+      hx.innerHTML = '<input type="checkbox" switch tabindex="-1">';
+      document.body.append(hx);
+    }
+    hx.click();
+    if (kind !== 'tap') setTimeout(() => hx.click(), 110);
+  } catch (e) {}
+}
+document.addEventListener('click', e => {
+  const el = e.target.closest('button,a,.drop');
+  if (el && !el.disabled && !el.closest('.hx')) haptic();
+}, true);
+
+function toast(text, err) {
+  haptic(err ? 'err' : 'ok');
+  const t = $('#toast');
+  t.textContent = text; t.className = 'toast' + (err ? ' err' : '');
+  clearTimeout(toastTimer); toastTimer = setTimeout(() => t.classList.add('hidden'), 3500);
+}
+async function act(gid, what) {
+  try { await api('act', {gid, do: what}); poll(); } catch (e) { toast(e.message, true); }
+}
+
+// ---- Signing in ----
+let signed = false, shell = false;
+function signedOut() {
+  signed = false;
+  if (location.hash !== '#/login') location.hash = '#/login';
+  else route();
+}
+function login(err) {
+  if (shell) {   // signed out: the page goes, the sign-in comes back
+    document.querySelectorAll('#hero,#nav,#listpane,#side,#fab,#tabbar').forEach(e => e.remove());
+    $('#app').classList.remove('hidden');
+  }
+  shell = false; listSig = '';
+  document.body.className = '';
+  $('#app').innerHTML = `<div class="login"><div>
+    <div class="mb acc">ESPTorrent</div>
+    <span class="n">0:00</span>
+    <form id="lf">
+      ${err ? `<div class="msg err">${esc(err)}</div>` : ''}
+      <input id="pw" type="password" autocomplete="current-password" placeholder="Password" aria-label="Password" required autofocus>
+      <button class="btn pri wide">Sign in</button>
+    </form>
+    <p class="note">Forgot it? On the board: Settings, then Web page.</p>
+  </div></div>`;
+  $('#lf').onsubmit = async e => {
+    e.preventDefault();
+    const b = e.target.querySelector('button'); b.disabled = true;
+    try { await api('login', {password: $('#pw').value}); signed = true; location.hash = '#/'; start(); }
+    catch (x) { login(x.message); }
+  };
+}
+
+// ---- Routes: #/ list, #/t/<gid>, #/add, #/settings, #/files/<folder> ----
+// The list is always there. What a route opens goes in #side: beside the list
+// on a computer, in place of it on a phone. On a computer #/ shows Add there.
+let view = '', vgid = '', vpath = null, sideView = '';
+function route() {
+  if (keyIn()) return;
+  const h = location.hash || '#/';
+  if (!signed || h === '#/login') { view = 'login'; login(); return; }
+  if (!shell) buildShell();
+  const m = h.match(/^#\/t\/([0-9a-f]{16})$/);
+  const fm = h.match(/^#\/files(?:\/(.*))?$/);
+  const np = fm ? (fm[1] || '').split('/').filter(Boolean).map(decodeURIComponent).join('/') : null;
+  const nv = m ? 'detail' : fm ? 'files' : h === '#/add' ? 'add' : h === '#/settings' ? 'settings' : 'list';
+  const ns = nv === 'list' ? (wide.matches ? 'add' : '') : nv;
+  const moved = nv !== view || (m && m[1] !== vgid) || (fm && np !== vpath);
+  if (moved || ns !== sideView) {
+    view = nv; vgid = m ? m[1] : ''; vpath = np; sideView = ns;
+    if (view === 'detail') resetFiles();
+    document.body.classList.toggle('side', view !== 'list');
+    if (moved && !wide.matches) window.scrollTo(0, 0);
+    if (wide.matches) $('#side').scrollTop = 0;
+    $('#side')._h = null;
+    if (ns === 'detail') buildDetail();
+    else if (ns === 'add') buildAdd();
+    else if (ns === 'settings') buildSettings();
+    else if (ns === 'files') buildBrowse();
+    else $('#side').innerHTML = '';
+    document.querySelectorAll('#tabbar a').forEach(a => a.classList.toggle('on', a.dataset.v === (view === 'detail' || view === 'add' ? 'list' : view)));
+    document.querySelectorAll('#nav a').forEach(a => a.classList.toggle('on', a.dataset.v === view));
+  }
+  update();
+}
+window.addEventListener('hashchange', route);
+wide.addEventListener('change', () => { if (signed && shell) route(); });
+
+function buildShell() {
+  shell = true;
+  $('#app').outerHTML = `<header id="hero">
+      <div><div class="m acc">↓ Down</div><div class="fig"><span class="n" id="hn">0</span><span class="mb sub" id="hu">KB/S</span></div></div>
+      <div class="rest"><span class="m upc" id="hup"></span><span class="m sub" id="hfree"></span></div>
+      <form id="omni"><input id="om" placeholder="Paste a magnet link" aria-label="Magnet link" spellcheck="false" autocomplete="off"><kbd>↵</kbd></form>
+      <div id="gr" aria-hidden="true"></div>
+    </header>
+    <nav id="nav" aria-label="Filter"></nav>
+    <main id="listpane"><div id="nb"></div><div id="ls"></div></main>
+    <section id="side"></section>
+    <a id="fab" href="#/add" aria-label="Add torrent">${ic('plus')}</a>
+    <nav id="tabbar"><a class="mb" data-v="list" href="#/">Torrents</a><a class="mb" data-v="files" href="#/files">Files</a><a class="mb" data-v="settings" href="#/settings">Settings</a></nav>
+    <div id="app" class="hidden"></div>`;
+  $('#omni').onsubmit = e => { e.preventDefault(); const v = $('#om').value.trim(); if (v) addMagnet(v).then(ok => { if (ok) $('#om').value = ''; }); };
+}
+function update() {
+  if (!S || !shell) return;
+  updHero(); updList();
+  if (sideView === 'detail') updDetail();
+  else if (sideView === 'settings') updSettings();
+  else if (sideView === 'files') updBrowse();
+}
+// What is in #side, under its own Back (a phone) and title.
+function side(title, back, body, right = '') {
+  $('#side').innerHTML = `<div class="top">${back ? `<a class="sq back" href="${back}" aria-label="Back">${ic('left')}</a>` : ''}
+    <span class="mb cut" id="st">${esc(title)}</span>${right}</div>${body}`;
+}
+
+// ---- The headline ----
+function updHero() {
+  const [n, u] = figSpeed(S.down);
+  $('#hn').textContent = n; $('#hu').textContent = u;
+  put($('#hup'), `↑ Up <span class="v upc">${esc(speed(S.up))}</span>`);
+  put($('#hfree'), S.sd ? `Free <span class="v" style="color:var(--ink)">${esc(bytes(S.sd_free))}</span>` : `<span class="warn">No SD card</span>`);
+  const most = Math.max(1, ...G);
+  put($('#gr'), G.map((v, i) => `<i style="height:${Math.round(v * 100 / most)}%;opacity:${v ? (.3 + .7 * i / G.length).toFixed(2) : .12}"></i>`).join(''));
+}
+
+// ---- Torrents ----
+// The filters, the same as the board's.
+const FILTERS = [['all','All'],['ongoing','Ongoing'],['completed','Done'],['stopped','Stopped'],['new','New']];
+const NONE = {ongoing:'Nothing downloading',completed:'Nothing finished yet',stopped:'Nothing stopped',new:'Nothing waiting to start'};
+let filter = 'all';
+try { filter = localStorage.getItem('filter') || 'all'; } catch (e) {}
+if (!FILTERS.some(f => f[0] === filter)) filter = 'all';
+function kind(t) {
+  if (t.state === 'done' || t.state === 'seeding') return 'completed';
+  if (t.state === 'error') return 'stopped';
+  if (t.state === 'paused') return t.choosing ? 'new' : 'stopped';
+  if (t.state === 'waiting') return t.done > 0 ? 'ongoing' : 'new';
+  return 'ongoing';
+}
+function navHtml() {
+  const n = {all: S.list.length};
+  S.list.forEach(t => n[kind(t)] = (n[kind(t)] || 0) + 1);
+  return FILTERS.map(([k, label]) =>
+    `<button class="mb${k === filter ? ' on' : ''}" data-f="${k}" aria-pressed="${k === filter}">${label}<i>${n[k] || 0}</i></button>`).join('') +
+    `<span class="sp"></span><a class="mb wide${view === 'files' ? ' on' : ''}" data-v="files" href="#/files">Files</a>
+     <a class="mb wide${view === 'settings' ? ' on' : ''}" data-v="settings" href="#/settings">Settings</a>`;
+}
+// Does a row end in its percent (and fill with its progress), or in its state's icon?
+const hasPct = t => t.state === 'downloading' ? !t.checking : t.state === 'waiting' || t.state === 'error' || (t.state === 'paused' && !t.choosing);
+const lime = t => t.state === 'downloading' && !t.checking;
+function meta(t) {
+  const peers = `${t.peers} peer${t.peers === 1 ? '' : 's'}`;
+  if (t.state === 'metadata') return `File list · ${peers}`;
+  if (t.state === 'downloading') {
+    if (t.checking) return `Checking · ${bytes(t.total)}`;
+    const e = eta(t.total - t.done, t.down);
+    return `${of(t.done, t.total)}${e ? ' · ' + e : ''} · ${peers} · ↓ ${speed(t.down)}`;
+  }
+  if (t.state === 'seeding') return `Seed ${ratio(t).toFixed(2)} · ↑ ${speed(t.up)} · ${peers}`;
+  if (t.state === 'done') return `Done · ${bytes(t.total)}`;
+  if (t.state === 'error') return word(t);
+  if (t.choosing) return t.total ? `Choose files · ${bytes(t.total)}` : 'Choose files';
+  return `${word(t)} · ${of(t.done, t.total)}`;
+}
+// No card: the test build keeps downloads in memory instead, and says so.
+const lockNote = () => S.locked ? `<a class="msg" href="#/settings" style="display:block;margin:14px var(--gut) 0"><b>The board is locked.</b> Its screen and keys do nothing. Unlock it in Settings.</a>` : '';
+const ramNote = () => S.ram ? `<div class="msg err" style="margin:14px var(--gut) 0"><b>No SD card.</b> Using ${bytes(S.sd_total)} of test storage in memory, erased when the board restarts.</div>` : '';
+const sig = t => `${t.gid}${t.state}${+t.choosing}${+t.checking}`;
+let listSig = '';
+function updList() {
+  put($('#nb'), lockNote() + ramNote());
+  const ls = $('#ls'), nav = $('#nav');
+  if (put(nav, navHtml())) nav.querySelectorAll('[data-f]').forEach(b => b.onclick = () => {
+    filter = b.dataset.f;
+    try { localStorage.setItem('filter', filter); } catch (e) {}
+    updList();
+  });
+  const none = (title, text, add) => { listSig = ''; put(ls, `<div class="empty"><b>${title}</b><p>${text}</p>${add ? `<a class="btn pri" href="#/add">${ic('plus')}Add torrent</a>` : ''}</div>`); };
+  if (!S.sd) return none('No SD card', 'Downloads go to the SD card. Put one in the board and restart it.');
+  if (!S.list.length) return none('No torrents yet', 'Add a magnet link or a .torrent file.', !wide.matches);
+  const shown = S.list.filter(t => filter === 'all' || kind(t) === filter);
+  if (!shown.length) return none(NONE[filter], '');
+  const s = filter + shown.map(sig).join();
+  if (s !== listSig) {   // the rows changed shape: build them; else only their figures move
+    listSig = s; ls._h = null;
+    const lay = t => `<div class="lay"><div class="rn cut"></div><div class="rm m cut"></div>
+      <div class="rf">${hasPct(t) ? `<span class="n"></span><span class="m">%</span>` : ic(stIcon(t), 'l')}</div></div>`;
+    ls.innerHTML = shown.map(t => {
+      const quiet = (t.state === 'paused' && !t.choosing) || t.state === 'waiting' || t.state === 'done';
+      return `<a class="row${quiet ? ' quiet' : ''}" href="#/t/${t.gid}" data-g="${t.gid}">
+        ${hasPct(t) && !lime(t) ? '<i class="gf"></i>' : ''}${lay(t)}${lime(t) ? `<div class="inv">${lay(t)}</div>` : ''}</a>`;
+    }).join('');
+  }
+  shown.forEach((t, i) => {
+    const row = ls.children[i], p = pct(t), m = meta(t);
+    row.classList.toggle('sel', t.gid === vgid);
+    row.querySelectorAll('.rn').forEach(e => { if (e.textContent !== t.name) e.textContent = t.name; });
+    row.querySelectorAll('.rm').forEach(e => {
+      if (e.textContent !== m) e.textContent = m;
+      e.style.color = ['metadata', 'error', 'seeding'].includes(t.state) || t.choosing ? color(t) : 'var(--sub)';
+    });
+    row.querySelectorAll('.rf .n').forEach(e => { e.textContent = p; });
+    row.querySelectorAll('.rf').forEach(e => { e.style.color = hasPct(t) ? (t.state === 'error' ? 'var(--warn)' : '') : t.state === 'done' ? 'var(--sub)' : color(t); });
+    row.querySelectorAll('.gf,.inv').forEach(e => { e.style.clipPath = `inset(0 ${100 - p}% 0 0)`; });
+    row.querySelectorAll('.inv .rf').forEach(e => { e.style.color = ''; });
+  });
+}
+
+// ---- A torrent ----
+let F = null;          // {files, picked:Set, orig:Set, open:Set, gid, err}
+let filesAt = 0, filesBusy = false;
+function resetFiles() { F = null; filesAt = 0; }
+
+function buildDetail() {
+  side('', '#/', `<div id="dn"></div><div id="dh"></div><div id="da"></div><div id="df"></div>`);
+}
+function torrent() { return S && S.list.find(t => t.gid === vgid); }
+
+function updDetail() {
+  const t = torrent();
+  if (!t) { location.hash = '#/'; return; }
+  const col = color(t), p = t.state === 'done' ? 100 : pct(t);
+  const st = $('#st');
+  st.style.color = col;
+  st.textContent = `${t.state === 'downloading' ? '↓ ' : t.state === 'seeding' ? '↑ ' : ''}${word(t)}${t.state === 'seeding' ? ' · ratio' : ''}`;
+  put($('#dn'), `<div class="dname">${esc(t.name)}</div>`);
+
+  if (t.state === 'metadata') {
+    put($('#dh'), `<div class="big"><span class="n">${Math.min(t.peers, 999)}</span><span class="mb sub">Peer${t.peers === 1 ? '' : 's'}</span></div>
+      <p class="note" style="margin:18px 0 0">Asking them for the file list. Once it comes you choose what to download.</p>`);
+    if (put($('#da'), `<div class="acts"><button class="btn" id="skip">Skip, download it all</button>
+      <button class="btn bad" id="cancel">Cancel</button></div>`)) {
+      $('#skip').onclick = () => act(t.gid, 'skip');
+      $('#cancel').onclick = () => act(t.gid, 'remove');
+    }
+    put($('#df'), '');
+    return;
+  }
+
+  const seeding = t.state === 'seeding';
+  const e = eta(t.total - t.done, t.down);
+  const cells = t.state === 'done'
+    ? [['Size', bytes(t.total)], ['Files', t.files > 0 ? `${t.picked} / ${t.files}` : '–'], ['Uploaded', bytes(t.uploaded)], ['Ratio', ratio(t).toFixed(2)]]
+    : seeding
+    ? [['↑ Up', speed(t.up), 'var(--up)'], ['Peers', t.peers], ['Uploaded', bytes(t.uploaded)], ['Stops at', t.ratio > 0 ? t.ratio.toFixed(1) : 'Never']]
+    : [[e ? 'Left' : 'Status', e || (t.state === 'downloading' ? (t.checking ? 'Checking' : t.peers ? 'Starting' : 'No peers') : word(t))],
+       ['Done', t.choosing ? 'Nothing yet' : of(t.done, t.total)],
+       ['↓ Down', speed(t.down), 'var(--acc)'], ['↑ Up', speed(t.up), 'var(--up)'], ['Peers', t.peers], ['Files', t.files > 0 ? `${t.picked} / ${t.files}` : '–']];
+  const bar = seeding ? (t.ratio > 0 ? Math.min(100, ratio(t) / t.ratio * 100) : 100) : p;
+  put($('#dh'), `<div class="big"><span class="n">${seeding ? ratio(t).toFixed(2) : p}</span>${seeding ? '' : '<span class="n pc">%</span>'}</div>
+    <div class="pbar bleed"><i style="width:${bar}%;background:${col}"></i></div>
+    <div class="grid bleed">${cells.map(([k, v, c]) => `<div><span class="m sub">${k}</span><b style="${c ? 'color:' + c : ''}">${esc(v)}</b></div>`).join('')}</div>`);
+
+  let main;
+  if (t.choosing) main = '';
+  else if (complete(t)) main = `<button class="btn upb" data-a="resume">${ic('up')}Seed</button><button class="btn" data-a="stop">Stop seeding</button>`;
+  else if (t.state === 'paused') main = `<button class="btn pri" data-a="resume">${ic('play')}Resume</button>`;
+  else if (seeding) main = `<button class="btn pri" data-a="pause">${ic('pause')}Pause</button><button class="btn" data-a="stop">Stop seeding</button>`;
+  else if (t.state === 'error') main = `<button class="btn badb" data-a="retry">${ic('retry')}Retry</button>`;
+  else if (t.state === 'done') main = `<button class="btn upb" data-a="seed">${ic('up')}Seed</button>`;
+  else main = `<button class="btn pri" data-a="pause">${ic('pause')}Pause</button>`;
+  // Still downloading, with seeding on: whether this one seeds when done.
+  const after = !t.checking && !t.choosing && S.settings && S.settings.seed > 0 && ['downloading', 'waiting', 'paused'].includes(t.state) && !complete(t);
+  if (after) main += t.no_seed ? `<button class="btn" data-a="seedafter">Seed when done</button>` : `<button class="btn" data-a="noseed">Don't seed</button>`;
+  if (put($('#da'), `<div class="acts">${main}<button class="btn bad" id="rm">${ic('trash')}Remove</button></div>`)) {
+    $('#da').querySelectorAll('button[data-a]').forEach(b => b.onclick = () => act(vgid, b.dataset.a));
+    $('#rm').onclick = () => { const x = torrent(); if (x) removeDialog(x); };
+  }
+  loadFiles(t);
+}
+
+function removeDialog(t) {
+  const d = $('#dlg');
+  d.innerHTML = `<span class="mb sub">Remove this torrent? · ${bytes(t.done)} on the card</span><b>${esc(t.name)}</b>
+    <button class="btn" data-a="remove">Remove, keep files</button>
+    <button class="btn badb" data-a="delete">${ic('trash')}Remove and delete files</button>
+    <button class="btn" style="border-color:transparent;color:var(--sub)" data-a="">Cancel</button>`;
+  d.querySelectorAll('button').forEach(b => b.onclick = async () => {
+    d.close();
+    if (b.dataset.a) { await act(t.gid, b.dataset.a); location.hash = '#/'; }
+  });
+  d.showModal();
+}
+
+// The file tree. Picks are kept here while the list refreshes underneath.
+async function loadFiles(t) {
+  const dirty = F && !same(F.picked, F.orig);
+  const due = !F || (!dirty && !t.choosing && Date.now() - filesAt > 3000 && t.state !== 'done');
+  if (!due || filesBusy) { drawFiles(t); return; }
+  filesBusy = true;
+  try {
+    const j = await api('files?gid=' + t.gid);
+    if (vgid !== t.gid) return;
+    const sel = new Set(j.files.filter(f => f.sel).map(f => f.i));
+    if (!F || F.gid !== t.gid) {
+      const open = new Set();
+      if (j.files.length <= 30) j.files.forEach(f => { const p = f.path.split('/'); for (let i = 1; i < p.length; i++) open.add(p.slice(0, i).join('/')); });
+      F = {gid: t.gid, files: j.files, picked: new Set(sel), orig: sel, open, err: ''};
+    } else {
+      F.files = j.files; F.orig = sel;
+      if (!(F.picked.size && !same(F.picked, F.orig))) F.picked = new Set(sel);
+    }
+  } catch (e) {
+    if (!F) F = {gid: t.gid, files: [], picked: new Set(), orig: new Set(), open: new Set(), err: e.message};
+  } finally { filesBusy = false; filesAt = Date.now(); }
+  if (sideView === 'detail' && vgid === t.gid) drawFiles(torrent() || t);
+}
+const same = (a, b) => a.size === b.size && [...a].every(x => b.has(x));
+
+function tree(files) {
+  const root = {dirs: new Map(), files: [], path: ''};
+  for (const f of files) {
+    const parts = f.path.split('/'); let n = root;
+    for (let i = 0; i < parts.length - 1; i++) {
+      const p = parts.slice(0, i + 1).join('/');
+      if (!n.dirs.has(parts[i])) n.dirs.set(parts[i], {dirs: new Map(), files: [], path: p, name: parts[i]});
+      n = n.dirs.get(parts[i]);
+    }
+    n.files.push({...f, name: parts[parts.length - 1]});
+  }
+  return root;
+}
+function leaves(n, out = []) { n.files.forEach(f => out.push(f)); n.dirs.forEach(d => leaves(d, out)); return out; }
+
+function drawFiles(t) {
+  const el = $('#df');
+  if (!el) return;
+  if (!F) { put(el, `<h3><span>Files</span></h3><p class="note">Reading the file list…</p>`); return; }
+  if (F.err && !F.files.length) {
+    put(el, `<h3><span>Files</span></h3><p class="note">${t.state === 'done' ? 'Finished torrents keep no file list.' : esc(F.err)}</p>`);
+    return;
+  }
+  const scroller = wide.matches ? $('#side') : document.scrollingElement, scrollY = scroller.scrollTop;
+  const rows = [];
+  const progress = !t.choosing;
+  const walk = (n, depth) => {
+    const dirs = [...n.dirs.values()].sort((a, b) => a.name.localeCompare(b.name));
+    for (const d of dirs) {
+      const all = leaves(d), on = all.filter(f => F.picked.has(f.i)).length, size = all.reduce((s, f) => s + f.len, 0);
+      const open = F.open.has(d.path);
+      const st = on === 0 ? '' : on === all.length ? 'on' : 'some';
+      rows.push(`<div class="frow bleed ${on ? '' : 'off'}" style="padding-left:calc(var(--gut) + ${depth * 22}px)">
+        <button class="box ${st}" data-d="${esc(d.path)}" aria-label="Pick folder ${esc(d.name)}">${st === 'on' ? ic('check') : st === 'some' ? ic('minus') : ''}</button>
+        <div class="nm"><div class="name">${esc(d.name)} /</div><div class="m sub">${on} of ${all.length} file${all.length === 1 ? '' : 's'}</div></div>
+        <div class="m sub">${bytes(size)}</div>
+        <button class="tw ${open ? 'open' : ''}" data-o="${esc(d.path)}" aria-label="${open ? 'Close' : 'Open'} ${esc(d.name)}">${ic('right','s')}</button></div>`);
+      if (open) walk(d, depth + 1);
+    }
+    for (const f of [...n.files].sort((a, b) => a.name.localeCompare(b.name))) {
+      const on = F.picked.has(f.i), fp = f.len ? Math.floor(f.done * 100 / f.len) : 0, full = f.len && f.done >= f.len;
+      rows.push(`<div class="frow bleed ${on ? '' : 'off'}" style="padding-left:calc(var(--gut) + ${depth * 22}px)">
+        <button class="box ${on ? 'on' : ''}" data-f="${f.i}" aria-label="Pick ${esc(f.name)}">${on ? ic('check') : ''}</button>
+        <div class="nm"><div class="name">${esc(f.name)}</div>
+          ${progress && on && !full ? `<div class="fbar"><i style="width:${fp}%"></i></div>` : ''}</div>
+        <div class="m ${on ? '' : 'dim'}" style="${on ? '' : ''}">${progress && on ? (full ? 'Complete · ' : f.done ? `${fp}% · ` : '') : ''}${bytes(f.len)}</div></div>`);
+    }
+  };
+  walk(tree(F.files), 0);
+
+  const picked = F.files.filter(f => F.picked.has(f.i));
+  const size = picked.reduce((s, f) => s + f.len, 0), need = picked.reduce((s, f) => s + f.len - f.done, 0);
+  const dirty = !same(F.picked, F.orig);
+  const tooBig = need > S.sd_free;
+  let foot = '';
+  if (t.choosing || dirty) {
+    const label = t.choosing ? 'Start' : 'Save';
+    const btn = !picked.length ? `<button class="btn" disabled>${label}</button>`
+      : tooBig ? `<button class="btn bad" disabled>Too big</button>`
+      : `<button class="btn pri" id="go">${t.choosing ? ic('down') : ''}${label}</button>`;
+    const [n, u] = figBytes(size);
+    foot = `<div class="foot"><div class="sum"><span class="n">${n}</span><span class="mb sub">${u}</span>
+      <span class="m ${tooBig ? 'warn' : 'sub'}" style="flex-basis:100%">${tooBig ? `Only ${bytes(S.sd_free)} free` : `${picked.length} of ${F.files.length} files`}</span></div>
+      ${dirty && !t.choosing ? `<button class="btn" id="undo">Undo</button>` : ''}${btn}</div>`;
+  }
+  const allOn = picked.length === F.files.length;
+  if (!put(el, `<h3><span>${t.choosing ? 'Choose files' : 'Files'} · ${picked.length} of ${F.files.length}</span>
+    ${F.files.length > 1 ? `<button class="mb acc" id="all" style="padding:8px 0 8px 12px">${allOn ? 'None' : 'All'}</button>` : ''}</h3>
+    <div style="border-bottom:1px solid var(--hair)" class="bleed"><div style="margin:0 var(--gut)">${rows.join('')}</div></div>${foot}`)) return;
+  const redraw = () => drawFiles(torrent() || t);
+
+  el.querySelectorAll('[data-f]').forEach(b => b.onclick = () => { const i = +b.dataset.f; F.picked.has(i) ? F.picked.delete(i) : F.picked.add(i); redraw(); });
+  el.querySelectorAll('[data-d]').forEach(b => b.onclick = () => {
+    const d = findDir(tree(F.files), b.dataset.d), all = leaves(d), on = all.every(f => F.picked.has(f.i));
+    all.forEach(f => on ? F.picked.delete(f.i) : F.picked.add(f.i)); redraw();
+  });
+  el.querySelectorAll('[data-o]').forEach(b => b.onclick = () => { const p = b.dataset.o; F.open.has(p) ? F.open.delete(p) : F.open.add(p); redraw(); });
+  const all = $('#all'); if (all) all.onclick = () => { F.picked = allOn ? new Set() : new Set(F.files.map(f => f.i)); redraw(); };
+  const undo = $('#undo'); if (undo) undo.onclick = () => { F.picked = new Set(F.orig); redraw(); };
+  const go = $('#go'); if (go) go.onclick = async () => {
+    go.disabled = true;
+    const now = torrent() || t;
+    const running = ['downloading', 'waiting', 'seeding'].includes(now.state);
+    try {
+      await api('select', {gid: now.gid, files: [...F.picked].sort((a, b) => a - b).join(','), start: now.choosing || running ? 1 : 0});
+      F.orig = new Set(F.picked); filesAt = 0;
+      toast(now.choosing ? 'Started' : 'Saved');
+      poll();
+    } catch (e) { toast(e.message, true); go.disabled = false; }
+  };
+  scroller.scrollTop = scrollY;
+}
+function findDir(n, path) {
+  for (const d of n.dirs.values()) { if (d.path === path) return d; if (path.startsWith(d.path + '/')) return findDir(d, path); }
+  return n;
+}
+
+// ---- Adding ----
+// From the Add panel, the box in the headline, a paste anywhere, or a file dropped anywhere.
+const added = () => { known = new Set(S ? S.list.map(t => t.gid) : []); toast('Added. Waiting for the board'); poll(); };
+async function addMagnet(uri) {
+  if (!/^magnet:\?/i.test(uri)) { toast('That is not a magnet link', true); return false; }
+  try { await api('magnet', {uri}); added(); return true; }
+  catch (x) { toast(x.message, true); return false; }
+}
+async function addFile(f) {
+  if (!f) return;
+  if (!/\.torrent$/i.test(f.name)) { toast('Not a .torrent file', true); return; }
+  toast(`Uploading ${f.name}`);
+  try { await api('upload?name=' + encodeURIComponent(f.name), null, f); added(); }
+  catch (x) { toast(x.message, true); }
+}
+const typing = e => e.target.closest && e.target.closest('input,textarea');
+document.addEventListener('paste', e => {
+  if (!signed || typing(e)) return;
+  const text = (e.clipboardData.getData('text') || '').trim();
+  if (/^magnet:\?/i.test(text)) { e.preventDefault(); addMagnet(text); }
+});
+let dragDepth = 0;
+const hasFile = e => e.dataTransfer && [...e.dataTransfer.types].includes('Files');
+document.addEventListener('dragenter', e => { if (signed && hasFile(e)) { e.preventDefault(); dragDepth++; document.body.classList.add('dropping'); } });
+document.addEventListener('dragover', e => { if (signed && hasFile(e)) e.preventDefault(); });
+document.addEventListener('dragleave', () => { if (--dragDepth <= 0) { dragDepth = 0; document.body.classList.remove('dropping'); } });
+document.addEventListener('drop', e => {
+  dragDepth = 0; document.body.classList.remove('dropping');
+  if (!signed || !hasFile(e)) return;
+  e.preventDefault(); addFile(e.dataTransfer.files[0]);
+});
+
+function buildAdd() {
+  side('Add torrent', '#/', `
+    <form id="fm"><label class="m sub" for="m" style="display:block;margin-bottom:10px">Magnet link</label>
+      <textarea id="m" placeholder="magnet:?xt=urn:btih:…" required spellcheck="false" autocapitalize="off"></textarea>
+      <div class="gap"></div><button class="btn pri wide">Add magnet link</button></form>
+    <h3><span>.torrent file</span></h3>
+    <label class="drop" id="drop">${ic('upload','l')}<div class="mb" style="margin-top:10px;color:var(--ink)">Choose a file</div>
+      <div class="m" style="margin-top:6px">or drop it anywhere on the page</div>
+      <input id="f" type="file" accept=".torrent,application/x-bittorrent" class="hidden"></label>
+    <p class="note">Next you choose which files to download. On a FAT32 card each file must be under 4 GB; exFAT has no limit.</p>`);
+  $('#fm').onsubmit = async e => {
+    e.preventDefault();
+    const b = e.target.querySelector('button'); b.disabled = true;
+    if (await addMagnet($('#m').value.trim())) $('#m').value = '';
+    b.disabled = false;
+  };
+  $('#f').onchange = e => addFile(e.target.files[0]);
+}
+
+// ---- Settings ----
+const DOWN = ['1 MB/s', '3 MB/s', '5 MB/s', 'None'], UP = ['100 KB/s', '500 KB/s', '1 MB/s', 'None'];
+const SEED = ['Off', '0.5', '1.0', '2.0'], RUN = ['1', '2', '3', '4'];
+function buildSettings() {
+  side('Settings', '#/', `<div id="ss"></div>
+    <form class="set" id="pf" autocomplete="on">
+      <div class="hd"><span class="m">Password</span></div>
+      <input type="text" name="username" value="esptorrent" autocomplete="username" class="hidden" aria-hidden="true">
+      <div id="pm"></div>
+      <input id="pc" type="password" autocomplete="current-password" placeholder="Current password" aria-label="Current password" required>
+      <div class="gap"></div>
+      <input id="pn" type="password" autocomplete="new-password" placeholder="New password, 6 characters or more" aria-label="New password" minlength="6" maxlength="64" required>
+      <div class="gap"></div><button class="btn wide">Change password</button>
+      <p class="note">Signs out every other phone and computer.</p></form>
+    <div class="set" id="lk"></div>
+    <div class="set"><button class="btn wide" id="lo" style="color:var(--sub)">Sign out</button></div>`);
+  $('#pf').onsubmit = async e => {
+    e.preventDefault();
+    const m = $('#pm'), b = e.target.querySelector('button'); b.disabled = true;
+    try {
+      await api('password', {current: $('#pc').value, new: $('#pn').value});
+      $('#pc').value = $('#pn').value = '';
+      m.innerHTML = `<div class="msg">Password changed.</div>`;
+    } catch (x) { m.innerHTML = `<div class="msg err">${esc(x.message)}</div>`; }
+    b.disabled = false;
+  };
+  $('#lo').onclick = async () => { try { await api('logout', {}); } catch (e) {} signedOut(); };
+}
+// Lockdown: the board's screen and keys do nothing until it is unlocked here, with the password typed again.
+function updLock() {
+  const el = $('#lk');
+  if (!el) return;
+  if (!put(el, S.locked
+    ? `<div class="hd"><span class="m">Board lock</span><span class="mb acc">Locked</span></div>
+       <form id="uf"><div id="um"></div>
+         <input id="up" type="password" autocomplete="current-password" placeholder="Password, to unlock" aria-label="Password" required>
+         <div class="gap"></div><button class="btn pri wide">Unlock the board</button></form>
+       <p class="note">Lost the address? On the board, hold BOOT and press PWR: it shows on the screen.</p>`
+    : `<div class="hd"><span class="m">Board lock</span><span class="mb">Off</span></div>
+       <button class="btn wide" id="lockb">Lock the board</button>
+       <p class="note">Its touch screen and side keys stop working until you unlock it here with the password. It keeps downloading.</p>`)) return;
+  const lb = $('#lockb');
+  if (lb) lb.onclick = () => {
+    const d = $('#dlg');
+    d.innerHTML = `<span class="mb sub">Lock the board?</span><b>Its screen and keys will do nothing until you unlock it on this page with the password.</b>
+      <button class="btn pri" data-a="1">Lock it</button><button class="btn" style="border-color:transparent;color:var(--sub)" data-a="">Cancel</button>`;
+    d.querySelectorAll('button').forEach(b => b.onclick = async () => {
+      d.close();
+      if (!b.dataset.a) return;
+      try { await api('lock', {on: 1}); S.locked = true; update(); toast('Board locked'); } catch (e) { toast(e.message, true); }
+    });
+    d.showModal();
+  };
+  const uf = $('#uf');
+  if (uf) uf.onsubmit = async e => {
+    e.preventDefault();
+    const b = uf.querySelector('button'); b.disabled = true;
+    try { await api('lock', {on: 0, password: $('#up').value}); S.locked = false; update(); toast('Board unlocked'); }
+    catch (x) { $('#um').innerHTML = `<div class="msg err">${esc(x.message)}</div>`; b.disabled = false; }
+  };
+}
+function pills(key, labels) {
+  return `<div class="pills">${labels.map((l, i) => `<button class="pill ${S.settings[key] === i ? 'on' : ''}" data-k="${key}" data-v="${i}">${l.replace('/s', '')}</button>`).join('')}</div>`;
+}
+function updSettings() {
+  updLock();
+  const v = S.settings, ss = $('#ss');
+  const used = S.sd_total - S.sd_free, dl = Math.min(S.list.reduce((s, t) => s + t.done, 0), used);
+  const [n, u] = figBytes(used);
+  const sec = (title, value, key, labels, note = '') => `<div class="set"><div class="hd"><span class="m">${title}</span><span class="mb">${value}</span></div>${pills(key, labels)}${note}</div>`;
+  const html = `
+    ${!S.sd || S.ram ? `<div style="padding-bottom:18px"><div class="mb warn">No SD card</div>
+      <p class="note">${S.ram ? `Using ${bytes(used)} of ${bytes(S.sd_total)} of test storage in memory, erased when the board restarts. Put a card in and restart the board.` : 'Downloads need one. Put a card in and restart the board.'}</p></div>` :
+    `<div style="padding-bottom:18px"><div style="display:flex"><span class="m sub" style="flex:1">SD card</span><span class="m sub">${bytes(S.sd_free)} free</span></div>
+      <div class="big" style="margin-top:12px"><span class="n" style="font-size:60px">${n}</span><span class="mb sub">${u} of ${bytes(S.sd_total)}</span></div>
+      <div class="store"><i style="width:${dl * 100 / S.sd_total}%;background:var(--acc)"></i><i style="width:${(used - dl) * 100 / S.sd_total}%;background:#6D7178"></i></div>
+      <div class="m sub">Downloads ${bytes(dl)} · Other ${bytes(used - dl)}</div></div>`}
+    ${sec('↓ Download limit', v.down === 3 ? 'No limit' : DOWN[v.down], 'down', DOWN)}
+    ${sec('↑ Upload limit', v.up === 3 ? 'No limit' : UP[v.up], 'up', UP)}
+    <div class="set"><button class="togrow" data-k="night"><span><b>Slower at night</b><span class="m sub">Half speed, 00:00 to 07:00</span></span>
+      <span class="tog ${v.night ? 'on' : ''}" role="switch" aria-checked="${v.night}"></span></button></div>
+    ${sec('Seeding: stop at ratio', v.seed ? SEED[v.seed] : 'No seeding', 'seed', SEED, '<p class="note">Applies to torrents added from now on.</p>')}
+    ${sec('Downloads at once', RUN[v.running], 'running', RUN)}`;
+  if (!put(ss, html)) return;
+  ss.querySelectorAll('[data-k]').forEach(b => b.onclick = async () => {
+    const k = b.dataset.k, val = k === 'night' ? (v.night ? 0 : 1) : +b.dataset.v;
+    S.settings[k] = k === 'night' ? !!val : val; updSettings();
+    try { await api('settings', {[k]: val}); } catch (e) { toast(e.message, true); poll(); }
+  });
+}
+
+// ---- Files on the card ----
+let B = null, browseAt = 0, browseBusy = false, browseFor = null;
+// aria2 writes " * : < > ? \ |" as %XX on the card; show the real characters.
+const shown = n => n.replace(/%(22|2A|3A|3C|3E|3F|5C|7C)/gi, (m, h) => String.fromCharCode(parseInt(h, 16)));
+const enc = p => p.split('/').map(encodeURIComponent).join('/');
+const filesHref = p => p ? '#/files/' + enc(p) : '#/files';
+function buildBrowse() {
+  B = null; browseAt = 0;
+  const parts = vpath ? vpath.split('/') : [];
+  const back = parts.length ? filesHref(parts.slice(0, -1).join('/')) : '#/';
+  let crumb = `<a href="#/files">SD card</a>`;
+  parts.forEach((x, i) => {
+    crumb += ` / ${i === parts.length - 1 ? esc(shown(x)) : `<a href="${filesHref(parts.slice(0, i + 1).join('/'))}">${esc(shown(x))}</a>`}`;
+  });
+  side(parts.length ? shown(parts[parts.length - 1]) : 'Files', back, `<span class="crumb m">${crumb}</span><div id="bl"></div>`,
+       wide.matches && parts.length ? `<a class="sq" href="${back}" aria-label="Up a folder">${ic('left')}</a>` : '');
+}
+async function loadBrowse() {
+  if (browseBusy) return;
+  browseBusy = true;
+  const p = vpath;
+  try { B = await api('browse?path=' + encodeURIComponent(p)); B.err = ''; }
+  catch (e) { B = {items: [], err: e.message}; }
+  browseAt = Date.now(); browseBusy = false; browseFor = p;
+  if (sideView === 'files' && vpath === p) updBrowse();
+}
+function updBrowse() {
+  const el = $('#bl');
+  if (!S.sd) { put(el, `<div class="empty" style="padding-left:0"><b>No SD card</b><p>Put one in the board and restart it.</p></div>`); return; }
+  if (!B || browseFor !== vpath || Date.now() - browseAt > 5000) loadBrowse();
+  if (!B || browseFor !== vpath) { put(el, `<p class="note">Loading…</p>`); return; }
+  if (B.err) { put(el, `<div class="msg err">${esc(B.err)}</div>`); return; }
+  if (!B.items.length) {
+    put(el, `<div class="empty" style="padding-left:0"><b>Nothing here</b><p>${vpath ? 'This folder is empty.' : 'Finished downloads show up here.'}</p></div>`);
+    return;
+  }
+  // The whole folder as one ZIP, when something in it has finished.
+  const ready = B.items.some(it => it.dir || !it.partial);
+  const zipName = (vpath ? shown(vpath.split('/').pop()) : 'SD card') + '.zip';
+  put(el, `${ready ? `<a class="btn wide" id="zip" href="/api/zip?path=${encodeURIComponent(vpath)}" download="${esc(zipName)}" style="margin-bottom:16px">${ic('dl')}Download this folder</a>` : ''}
+  <div style="border-bottom:1px solid var(--hair)" class="bleed">${B.items.map(it => {
+    const p = vpath ? vpath + '/' + it.name : it.name, nm = esc(shown(it.name));
+    if (it.dir) return `<a class="frow" href="${filesHref(p)}">
+        <span class="nm"><div class="name">${nm} /</div>${it.partial ? `<div class="m sub">Still downloading</div>` : ''}</span>
+        <span class="dim">${ic('right','s')}</span></a>`;
+    if (it.partial) return `<div class="frow off"><span class="nm"><div class="name">${nm}</div><div class="m dim">Still downloading · ${bytes(it.size)}</div></span></div>`;
+    return `<a class="frow" href="/api/dl?path=${encodeURIComponent(p)}" download="${esc(shown(it.name))}" data-n="${nm}">
+        <span class="nm"><div class="name">${nm}</div><div class="m sub">${bytes(it.size)}</div></span>
+        <span class="acc" aria-hidden="true">${ic('dl')}</span></a>`;
+  }).join('')}</div>
+  <p class="note">Tap a file to save it to this phone or computer, or get the whole folder as one .zip (what is still downloading is left out). Two downloads at a time; big ones take a while over Wi-Fi.</p>`);
+  const z = $('#zip'); if (z) z.onclick = () => toast(`Saving ${zipName}`);
+  el.querySelectorAll('a[data-n]').forEach(a => a.onclick = () => toast(`Saving ${a.dataset.n}`));
+}
+
+// ---- Keys (a computer): up and down through the list, Space to pause or resume, Escape to close ----
+document.addEventListener('keydown', e => {
+  if (!signed || !S || typing(e) || e.metaKey || e.ctrlKey || e.altKey || $('#dlg').open) return;
+  const rows = [...document.querySelectorAll('#ls .row')].map(r => r.dataset.g);
+  if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
+    if (!rows.length) return;
+    e.preventDefault();
+    const i = rows.indexOf(vgid), j = i < 0 ? 0 : Math.max(0, Math.min(rows.length - 1, i + (e.key === 'ArrowDown' ? 1 : -1)));
+    location.hash = '#/t/' + rows[j];
+  } else if (e.key === ' ' && view === 'detail') {
+    const t = torrent();
+    if (!t || t.choosing || e.target.closest('button,a')) return;
+    e.preventDefault();
+    if (['downloading', 'waiting', 'seeding', 'metadata'].includes(t.state)) act(t.gid, 'pause');
+    else if (t.state === 'paused') act(t.gid, 'resume');
+  } else if (e.key === 'Escape' && view !== 'list') location.hash = '#/';
+});
+
+// ---- Polling ----
+let timer = 0, polling = false;
+async function poll() {
+  clearTimeout(timer);
+  if (!signed) return;
+  if (!polling) {
+    polling = true;
+    try {
+      const old = S;
+      S = await api('state');
+      if (!document.hidden || !G.length) { G.push(S.down); if (G.length > 60) G.shift(); }
+      // Tell when a download finishes while the page is open.
+      if (old) for (const t of S.list) {
+        const o = old.list.find(x => x.gid === t.gid);
+        if (o && !o.checking && (o.state === 'downloading' || o.state === 'waiting') && (t.state === 'seeding' || t.state === 'done'))
+          toast(`${t.name} finished`);
+      }
+      // A magnet's file list arrives as a new torrent with a new gid: follow it.
+      const was = old && vgid && !torrent() && old.list.find(t => t.gid === vgid);
+      if (was) {
+        const n = S.list.find(t => t.name === was.name && !old.list.some(o => o.gid === t.gid));
+        if (n) { vgid = n.gid; history.replaceState(null, '', '#/t/' + n.gid); }
+      }
+      if (known) {
+        const n = S.list.find(t => !known.has(t.gid));
+        if (n) { known = null; location.hash = '#/t/' + n.gid; }
+      }
+      update();
+    } catch (e) { if (signed) toast(e.message, true); }
+    polling = false;
+  }
+  if (signed) timer = setTimeout(poll, document.hidden ? 5000 : 1000);
+}
+document.addEventListener('visibilitychange', () => { if (!document.hidden) poll(); });
+
+function start() { while (G.length < 60) G.push(0); route(); poll(); }
+
+// Opened from the board's QR code: a one-time key signs in.
+function keyIn() {
+  const m = location.hash.match(/^#k=([0-9a-f]{32})$/);
+  if (!m) return false;
+  history.replaceState(null, '', '#/');
+  api('login', {key: m[1]}).then(() => { signed = true; view = ''; start(); })
+    // A used or old link is no problem when this browser is still signed in.
+    .catch(e => api('state').then(s => { S = s; signed = true; view = ''; start(); })
+      .catch(() => { signed = false; view = 'login'; login(e.message); }));
+  return true;
+}
+(async () => {
+  if (keyIn()) return;
+  try { S = await api('state'); signed = true; start(); }
+  catch (e) { signed = false; view = 'login'; login(); }
+})();
+</script>
+</body>
+</html>

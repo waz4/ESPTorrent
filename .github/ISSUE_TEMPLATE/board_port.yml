@@ -1,0 +1,18 @@
+name: Run it on another board
+description: Ask for, or offer, a port to another ESP32-S3 board
+labels: [board-port]
+body:
+  - type: input
+    id: board
+    attributes:
+      label: Board name and link
+    validations: {required: true}
+  - type: input
+    id: psram
+    attributes:
+      label: PSRAM size (8 MB or more is needed)
+    validations: {required: true}
+  - type: textarea
+    id: notes
+    attributes:
+      label: Display, touch, SD slot, power chip
