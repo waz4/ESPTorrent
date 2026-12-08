@@ -12,8 +12,12 @@ jobs:
       - uses: actions/checkout@v4
       - uses: actions/checkout@v4
         with:
-          repository: <you>/aria2-embedded
+          repository: waz4/aria2-embedded
           path: aria2-embedded
+          # aria2-embedded is private for now: a token that can read it, saved as
+          # this repository's ARIA2_EMBEDDED_TOKEN secret. Once it is public the
+          # workflow's own token is enough.
+          token: ${{ secrets.ARIA2_EMBEDDED_TOKEN || github.token }}
       - run: mv aria2-embedded ../aria2-embedded
       - uses: actions/cache@v4
         with:

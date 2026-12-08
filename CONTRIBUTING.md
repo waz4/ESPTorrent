@@ -7,7 +7,7 @@ Thanks for looking. Bug reports, board ports and small focused pull requests are
 - Build all three environments: `pio run -e torrent -e torrent_lcd349 -e torrent_ramdisk`.
 - If you touched the engine, run the checks in [docs/SD_CARD_CHECKS.md](docs/SD_CARD_CHECKS.md) that apply.
 - If you touched the web page, check it with `python3 tools/mock_board.py web/index.html`.
-- Changes to the torrent engine or the aria2 port belong in [aria2-embedded](https://github.com/<you>/aria2-embedded).
+- Changes to the torrent engine or the aria2 port belong in [aria2-embedded](https://github.com/waz4/aria2-embedded).
 
 ## Reporting a bug
 
