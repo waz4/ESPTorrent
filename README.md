@@ -6,11 +6,13 @@
 aria2, ported to the ESP32-S3, with a 1.8" AMOLED touch screen, a web page for your phone, and downloads straight to an SD card.
 
 [![Platform](https://img.shields.io/badge/ESP32--S3-PlatformIO-c8f135?style=flat-square&labelColor=000)](#build-and-flash)
-[![Engine](https://img.shields.io/badge/engine-aria2--embedded-c8f135?style=flat-square&labelColor=000)](https://github.com/<you>/aria2-embedded)
+[![Engine](https://img.shields.io/badge/engine-aria2--embedded-c8f135?style=flat-square&labelColor=000)](https://github.com/waz4/aria2-embedded)
 [![UI](https://img.shields.io/badge/UI-LVGL_9.6-c8f135?style=flat-square&labelColor=000)](src/ui)
 [![License](https://img.shields.io/badge/license-GPL--3.0-c8f135?style=flat-square&labelColor=000)](LICENSE)
 
-<img src="docs/media/board.png" alt="ESPTorrent's screens on the board: home with the speed graph, the torrent list, one torrent, choosing files, settings and standby" width="820">
+<img src="docs/media/screens.png" alt="Six screens captured from the board: home with the torrent list, quick settings, choosing files, a finished download, the standby clock, and the Power screen" width="820">
+
+<sub>Captured from the board over USB, not mockups.</sub>
 
 </div>
 
@@ -19,10 +21,6 @@ full aria2 BitTorrent engine (DHT, magnet links, trackers, seeding) and draws it
 own UI at the same time. Paste a magnet link on your phone, pick the files you
 want, and walk away. It keeps going on battery, comes back after a power cut,
 and hands the finished files back to you over Wi-Fi.
-
-> [!NOTE]
-> Please use it for things you have the right to download and share: Linux ISOs,
-> Creative Commons films, public datasets, Internet Archive torrents.
 
 ## Features
 
@@ -57,9 +55,8 @@ and hands the finished files back to you over Wi-Fi.
 </tr>
 </table>
 
-<!-- TODO before publishing: replace board.png (design mockups) with a photo of the
-     real board and screen captures from it (serial "s", tools/screenshot.py), and
-     add a 10-20 s GIF: paste magnet on phone -> board picks it up -> row fills lime. -->
+<!-- TODO before publishing: a photo of the board, and a 10-20 s GIF:
+     paste magnet on phone -> board picks it up -> row fills lime. -->
 
 ## How it fits
 
@@ -86,29 +83,10 @@ with 512 KB of internal RAM meant:
 - `run(RUN_ONCE)` really returns once, so a re-seed's integrity check no longer freezes the UI for minutes.
 - A 64-bit file path through FatFs for files over 2 GiB, and FatFs rebuilt with exFAT on.
 
-All of it now lives in its own library, **[aria2-embedded](https://github.com/<you>/aria2-embedded)**:
+All of it now lives in its own library, **[aria2-embedded](https://github.com/waz4/aria2-embedded)**:
 the aria2 port (five small patches on a pinned upstream commit), the exFAT FatFs
 and the torrent engine. This repository is the board: screens, web page, Wi-Fi,
 power and the glue.
-
-## How fast?
-
-Measured on the board with a 758 MB Debian ISO, a 64 GB exFAT card and home
-Wi-Fi ([all the numbers and how](docs/measurements.md)):
-
-| | |
-|---|---|
-| Torrent download, 6 peers | **170–300 KB/s** sustained, about 45–75 min for the ISO |
-| File from the board to a phone or computer | **~360–400 KB/s** over Wi-Fi, with resume |
-| Power cut at 73 % | back downloading in ~2 min at the same progress |
-| Screen | 12–23 fps for full redraws; normal updates redraw only what changed |
-| Memory while downloading | ~100 KB internal RAM and ~6 MB of PSRAM free |
-| Firmware | 3.8 MB of the 6.25 MB app partition |
-
-It is not a seedbox. The ESP32's network stack, as built in the Arduino
-libraries, has 16 sockets and a small TCP window, so speed comes from the number
-of peers and tops out at a few hundred KB/s. It is for leaving a download
-running on a shelf, or on battery, without a computer on.
 
 ## Hardware
 
@@ -126,11 +104,11 @@ You need [PlatformIO](https://platformio.org/install) (CLI or the VS Code extens
 Clone this repository and the engine library side by side:
 
 ```bash
-git clone https://github.com/<you>/ESPTorrent.git
+git clone https://github.com/waz4/ESPTorrent.git
 ```
 
 ```bash
-git clone https://github.com/<you>/aria2-embedded.git
+git clone https://github.com/waz4/aria2-embedded.git
 ```
 
 ```bash
@@ -178,7 +156,8 @@ src/power*.cpp      battery, power-off, screen off, SD eject
 web/index.html      the web page, embedded in the firmware
 tools/              font/icon generators, mock_board.py, screenshot.py
 design/             the screen designs (HTML mockups)
-docs/               SD card test checklist, media
+docs/               measurements, dated benchmarks and test runs, SD card checklist, media
+tools/bench/        scripts that log and summarise a download for the benchmarks
 ```
 
 Working on the web page without a board:
@@ -187,15 +166,27 @@ Working on the web page without a board:
 python3 tools/mock_board.py web/index.html   # http://127.0.0.1:8378
 ```
 
-## Roadmap
+## Benchmarks
 
-- [ ] Prebuilt firmware in Releases, flashable from the browser (ESP Web Tools)
-- [ ] RSS / watch-folder auto-add
-- [ ] Share the card over SMB or WebDAV
-- [ ] More boards (generic ESP32-S3 + SPI display, headless build)
-- [ ] 3D-printable case
+How fast it is, measured on the AMOLED 1.8 board with an exFAT microSD card on
+home 2.4 GHz Wi-Fi, downloading well-seeded public torrents. All the numbers and how they were taken are in
+[docs/measurements.md](docs/measurements.md); the dated
+[baseline](docs/benchmarks/2026-12-08-baseline.md) is what changes are compared against.
 
-Ideas and pull requests are welcome; see [CONTRIBUTING.md](CONTRIBUTING.md).
+| | |
+|---|---|
+| Download speed, about 6 peers | **170–300 KB/s** sustained, roughly 0.6–1 GB an hour |
+| File from the board to a phone or computer | **~360–420 KB/s** over Wi-Fi, with resume |
+| Seeding a finished torrent again | the files are hash-checked first, at ~1.5 MB/s |
+| After a reset or power cut | downloading again in ~2 min, losing at most the last minute of progress |
+| Screen | 12–23 fps for full redraws; normal updates redraw only what changed |
+| Memory while downloading | ~100 KB internal RAM and ~6 MB of PSRAM free |
+| Firmware | 3.8 MB of the 6.25 MB app partition |
+
+It is not a seedbox. The ESP32's network stack, as built in the Arduino
+libraries, has 16 sockets and a small TCP window, so speed comes from the number
+of peers and tops out at a few hundred KB/s. It is for leaving a download
+running on a shelf, or on battery, without a computer on.
 
 ## Credits
 
