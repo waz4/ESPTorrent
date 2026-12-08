@@ -23,6 +23,7 @@ with `curl`. Firmware: ESPTorrent-board with the fixes listed at the end.
 | Wi-Fi dropped (`w`) | Back on its own within 30 s; the download carried on, 15 peers |
 | Power › Restart | Asks first; back up in seconds, download resumed |
 | Power › Eject SD card | Asks first; engine stopped in 929 ms, "Card ejected"; uploads refused with 503; card back after Restart |
+| Power › Power off | Asks first; switched off on USB power too (USB port and web page gone) |
 | Wi-Fi setup hotspot | `ESPTorrent-XXXX` up at 192.168.4.1 with QR code and password, while still downloading on the home network; closed on Back |
 | Settings, Running at once | Shows the settings in force |
 | Serial `G`: files past 2 GiB | Wrote and read back at 2 GiB, 3.5 GiB and 5 GiB (750 ms); aria2 took 1, 3 and 5 GiB torrents on exFAT; all cleaned up |
@@ -82,5 +83,5 @@ LCD 3.49 board or plain DevKit was at hand.
 ## Not tested
 
 - Lockdown off: it needs the web password, which only the owner has.
-- Power off: needs PWR pressed by hand to come back.
+- Turning back on after Power off: needs PWR pressed by hand.
 - Real finger touches while locked.
