@@ -161,8 +161,8 @@ void setup() {
   lv_timer_set_period(lv_indev_get_read_timer(tap), 10);
 
   web::begin();
+  settings::begin();  // first: the engine reads the seeding setting before it brings torrents back
   storage::begin();
-  settings::begin();
   tui::begin();
   Serial.printf("[boot] ready, %u KB internal RAM free\n", (unsigned)(heap_caps_get_free_size(MALLOC_CAP_INTERNAL) / 1024));
 }

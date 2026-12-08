@@ -91,16 +91,24 @@ the aria2 port (five small patches on a pinned upstream commit), the exFAT FatFs
 and the torrent engine. This repository is the board: screens, web page, Wi-Fi,
 power and the glue.
 
-| Measured on the board | internal RAM | PSRAM |
-|---|---|---|
-| aria2 initialised + 32 KB task stack | ~34 KB | 0 |
-| session with DHT on | ~10 KB | ~32 KB |
-| one magnet waiting for metadata | ~4 KB | ~20 KB |
+## How fast?
 
-Flash: about 2.2 MB of the 6.25 MB app partition.
+Measured on the board with a 758 MB Debian ISO, a 64 GB exFAT card and home
+Wi-Fi ([all the numbers and how](docs/measurements.md)):
 
-<!-- TODO: add real-world numbers here (sustained MB/s on a well-seeded ISO, peers,
-     file-to-phone transfer speed). People will ask "how fast?" first. -->
+| | |
+|---|---|
+| Torrent download, 6 peers | **170–300 KB/s** sustained, about 45–75 min for the ISO |
+| File from the board to a phone or computer | **~360–400 KB/s** over Wi-Fi, with resume |
+| Power cut at 73 % | back downloading in ~2 min at the same progress |
+| Screen | 12–23 fps for full redraws; normal updates redraw only what changed |
+| Memory while downloading | ~100 KB internal RAM and ~6 MB of PSRAM free |
+| Firmware | 3.8 MB of the 6.25 MB app partition |
+
+It is not a seedbox. The ESP32's network stack, as built in the Arduino
+libraries, has 16 sockets and a small TCP window, so speed comes from the number
+of peers and tops out at a few hundred KB/s. It is for leaving a download
+running on a shelf, or on battery, without a computer on.
 
 ## Hardware
 
