@@ -7,8 +7,14 @@
 
 namespace display {
 
+#ifdef BOARD_LCD349
+// Waveshare ESP32-S3-Touch-LCD-3.49: AXS15231B IPS, 172x640, used upright.
+constexpr int32_t WIDTH = 172;
+constexpr int32_t HEIGHT = 640;
+#else
 constexpr int32_t WIDTH = 368;
 constexpr int32_t HEIGHT = 448;
+#endif
 
 // Starts the panel and creates the LVGL display. Call after board::begin()
 // (the panel is held in reset by the expander until then) and after lv_init().

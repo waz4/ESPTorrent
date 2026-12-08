@@ -197,8 +197,9 @@ lv_obj_t *square_button(lv_obj_t *p, int x, int y, const lv_image_dsc_t *img, ui
 }
 
 void header(lv_obj_t *p, const char *title, Click back, const lv_image_dsc_t *back_icon, int title_w) {
-  if (back) square_button(p, 16, 14, back_icon, col::INK, back);
-  cap_line(p, title, col::INK, back ? 78 : PAD, 30, back ? title_w : title_w + 58, LV_TEXT_ALIGN_LEFT, true);
+  const int bx = NARROW ? 10 : 16, tx = NARROW ? 70 : 78;
+  if (back) square_button(p, bx, 14, back_icon, col::INK, back);
+  cap_line(p, title, col::INK, back ? tx : PAD, 30, back ? title_w : title_w + tx - PAD, LV_TEXT_ALIGN_LEFT, true);
 }
 
 lv_obj_t *button(lv_obj_t *p, int x, int y, int w, int h, const char *label, const lv_image_dsc_t *img, uint32_t color,
@@ -216,13 +217,21 @@ lv_obj_t *button(lv_obj_t *p, int x, int y, int w, int h, const char *label, con
   lv_obj_set_flex_flow(row, LV_FLEX_FLOW_ROW);
   lv_obj_set_flex_align(row, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER);
   lv_obj_set_style_pad_column(row, 10, 0);
+  const int len = label ? (int)strlen(label) : 0;
+  // On the narrow screen a label that does not fit beside its icon goes without it.
+  if (NARROW && img && len && len * 94 / 10 > w - 24 - 32) img = nullptr;
   if (img) icon(row, img, fg, 0, 0);
-  if (label && *label) {
-    // 16 px while it fits (11 px a letter), else 14 (9.4).
+  if (len) {
+    // 16 px while it fits (11 px a letter), else 14 (9.4), else on two lines.
     const int room = w - 24 - (img ? 32 : 0);
-    const bool big = (int)strlen(label) * 11 <= room;
+    const bool big = len * 11 <= room;
     lv_obj_t *l = text(row, upper(label), big ? &mono_16_700 : &mono_14_700, fg, 0, 0);
     lv_obj_set_style_text_letter_space(l, 1, 0);
+    if (len * 94 / 10 > room) {
+      lv_obj_set_width(l, room);
+      lv_label_set_long_mode(l, LV_LABEL_LONG_WRAP);
+      lv_obj_set_style_text_align(l, LV_TEXT_ALIGN_CENTER, 0);
+    }
   }
   lv_obj_center(row);
   if (fn) on_click(b, fn, arg);
@@ -230,10 +239,12 @@ lv_obj_t *button(lv_obj_t *p, int x, int y, int w, int h, const char *label, con
 }
 
 void pills(lv_obj_t *p, int x, int y, int w, const char *const *labels, int n, int on, Click fn) {
-  const int gap = 6, pw = (w - gap * (n - 1)) / n;
+  // Two to a row on the narrow screen.
+  const int cols = NARROW && n > 2 ? 2 : n;
+  const int gap = 6, pw = (w - gap * (cols - 1)) / cols;
   for (int i = 0; i < n; i++) {
     const bool sel = i == on;
-    lv_obj_t *b = clear(p, x + i * (pw + gap), y, pw, 48);
+    lv_obj_t *b = clear(p, x + i % cols * (pw + gap), y + i / cols * (48 + gap), pw, 48);
     lv_obj_set_style_radius(b, 4, 0);
     if (sel) {
       lv_obj_set_style_bg_color(b, c(col::ACC), 0);
@@ -251,7 +262,7 @@ lv_obj_t *tabs(lv_obj_t *p, int y, const char *const *labels, const int *counts,
                lv_obj_t **count_labels) {
   lv_obj_t *row = clear(p, 0, y, W, 44);
   lv_obj_set_flex_flow(row, LV_FLEX_FLOW_ROW);
-  lv_obj_set_style_pad_column(row, 20, 0);
+  lv_obj_set_style_pad_column(row, NARROW ? 16 : 20, 0);
   lv_obj_set_style_pad_hor(row, PAD, 0);
   lv_obj_add_flag(row, LV_OBJ_FLAG_SCROLLABLE);
   lv_obj_set_scroll_dir(row, LV_DIR_HOR);
@@ -314,9 +325,9 @@ lv_obj_t *brightness_slider(lv_obj_t *p, int x, int y, int w, lv_event_cb_t on_c
 }
 
 lv_obj_t *qr_box(lv_obj_t *p, int x, int y, const char *data) {
-  lv_obj_t *white = box(p, x, y, 172, 172, 4, 0xFFFFFF);
+  lv_obj_t *white = box(p, x, y, QR, QR, 4, 0xFFFFFF);
   lv_obj_t *qr = lv_qrcode_create(white);
-  lv_qrcode_set_size(qr, 148);
+  lv_qrcode_set_size(qr, QR - 24);
   lv_qrcode_set_dark_color(qr, c(0));
   lv_qrcode_set_light_color(qr, c(0xFFFFFF));
   lv_qrcode_update(qr, data, strlen(data));

@@ -1,4 +1,5 @@
 #include "net.h"
+#include "host.h"
 
 #include <Arduino.h>
 #include <DNSServer.h>
@@ -81,7 +82,7 @@ void begin() {
   load();
   WiFi.persistent(false);  // the network lives in our NVS keys, not the driver's
   WiFi.onEvent(on_event);
-  WiFi.setHostname("esptorrent");
+  WiFi.setHostname(TORRENT_HOST);
   WiFi.mode(WIFI_STA);
   WiFi.setSleep(false);  // modem sleep costs throughput
   WiFi.setAutoReconnect(true);

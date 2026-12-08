@@ -176,7 +176,8 @@ static void row(lv_obj_t *list, int i, int y, bool progress) {
     done = fl[r.file].completed;
   }
   // The box, with its own wider target (on a folder the rest of the row opens it).
-  lv_obj_t *hit = clear(o, 0, 0, 62, ROW);
+  const int tx = NARROW ? 52 : 62;  // where the text starts
+  lv_obj_t *hit = clear(o, 0, 0, tx, ROW);
   on_click(hit, toggle_row, i, false);
   lv_obj_t *b = clear(hit, PAD, 18, 28, 28);
   lv_obj_set_style_radius(b, 3, 0);
@@ -196,7 +197,25 @@ static void row(lv_obj_t *list, int i, int y, bool progress) {
   const int right = r.dir ? 26 : 0;  // a folder's chevron
   const int rx = W - PAD - right, name_w = rx - 62 - 92;
   const uint32_t name_col = on ? col::INK : col::SUB, sub_col = on ? col::SUB : col::DIM;
-  if (progress && on) {
+  if (NARROW) {  // the name on its own line, what else there is under it
+    const int tw = rx - tx;
+    line(o, nm, &inter_15_600, name_col, tx, 12, tw);
+    if (progress && on) {
+      const bool full = size > 0 && done >= size;
+      bar(o, tx, 42, tw - 44, 4, permille(done, size), full ? col::SUB : col::ACC);
+      if (full) icon(o, &ticon_check_18, col::SUB, rx - 18, 34);
+      else {
+        snprintf(b2, sizeof b2, "%d%%", permille(done, size) / 10);
+        cap_line(o, b2, col::INK, rx - 40, 37, 40, LV_TEXT_ALIGN_RIGHT, true);
+      }
+    } else if (r.dir) {
+      const Sum s = sum(r.key);
+      snprintf(b2, sizeof b2, "%d/%d " DOT " %s", s.on, s.files, sz);
+      cap_line(o, b2, sub_col, tx, 37, tw);
+    } else {
+      cap_line(o, sz, sub_col, tx, 37, tw, LV_TEXT_ALIGN_LEFT, on);
+    }
+  } else if (progress && on) {
     line(o, nm, &inter_17_600, name_col, 62, 11, name_w + 30);
     const bool full = size > 0 && done >= size;
     bar(o, 62, 42, name_w + 30, 4, permille(done, size), full ? col::SUB : col::ACC);
@@ -252,8 +271,15 @@ void files(lv_obj_t *s) {
   const bool progress = !picking && have && t.state != engine::State::Metadata;
 
   const char *title = !folder.empty() ? last_part(folder) : picking ? (have ? t.name.c_str() : "New torrent") : "Files";
-  header(s, title, back, (picking && folder.empty()) ? &ticon_x_22 : &ticon_left_22, W - 78 - 16 - 64 - 8);
-  lv_obj_t *allb = clear(s, W - 16 - 64, 14, 64, 48);
+  const lv_image_dsc_t *back_icon = (picking && folder.empty()) ? &ticon_x_22 : &ticon_left_22;
+  // The narrow screen has no room for the title between Back and All: it goes under them.
+  if (NARROW) {
+    square_button(s, 10, 14, back_icon, col::INK, back);
+    cap_line(s, title, col::INK, PAD, 72, CW, LV_TEXT_ALIGN_LEFT, true);
+  } else {
+    header(s, title, back, back_icon, W - 78 - 16 - 64 - 8);
+  }
+  lv_obj_t *allb = NARROW ? clear(s, W - 10 - 56, 14, 56, 48) : clear(s, W - 16 - 64, 14, 64, 48);
   center(allb, "ALL", &mono_14_700, col::ACC);
   lv_obj_set_ext_click_area(allb, 10);
   on_click(allb, all);
@@ -267,9 +293,9 @@ void files(lv_obj_t *s) {
   } else {
     snprintf(crumb, sizeof crumb, "%s%s%s", have ? t.name.c_str() : "", folder.empty() ? "" : " / ", folder.c_str());
   }
-  cap_line(s, crumb, col::SUB, PAD, 70, CW);
+  cap_line(s, crumb, col::SUB, PAD, NARROW ? 94 : 70, CW);
 
-  const int top = 94, bottom = FOOT - 10;
+  const int top = NARROW ? 118 : 94, bottom = NARROW ? FOOT - 90 : FOOT - 10;
   hr(s, top);
   lv_obj_t *list = clear(s, 0, top + 1, W, bottom - top - 1);
   lv_obj_add_flag(list, LV_OBJ_FLAG_SCROLLABLE);
@@ -293,8 +319,9 @@ void files(lv_obj_t *s) {
   char num[8], b[64];
   const char *unit;
   fig_bytes((double)ps, num, sizeof num, &unit);
-  lv_obj_t *total = text(s, num, &doto_60, col::INK, PAD, FOOT - 2);
-  cap(s, unit, col::SUB, right_of(total) + 6, FOOT + 25, true);
+  const int fy = NARROW ? bottom + 10 : FOOT - 2;  // the figure's top
+  lv_obj_t *total = text(s, num, &doto_60, col::INK, PAD, fy);
+  cap(s, unit, col::SUB, right_of(total) + 6, fy + 27, true);
   const bool none = all_.on == 0;
   const bool too_big = picking && ps > (int64_t)snap.sd_free;
   if (too_big) {
@@ -304,8 +331,8 @@ void files(lv_obj_t *s) {
   } else {
     snprintf(b, sizeof b, "%d of %d files", all_.on, all_.files);
   }
-  cap_line(s, b, too_big ? col::WARN : col::SUB, PAD, FOOT + 46, 160);
-  const int bx = 188, bw = W - 16 - bx;
+  cap_line(s, b, too_big ? col::WARN : col::SUB, PAD, NARROW ? fy + 52 : FOOT + 46, NARROW ? CW : 160);
+  const int bx = NARROW ? PAD : 188, bw = NARROW ? CW : W - 16 - bx;
   if (too_big) button(s, bx, FOOT, bw, 60, "Too big", nullptr, col::WARN, Style::Tint, finish);
   else if (none) button(s, bx, FOOT, bw, 60, picking ? "Start" : "Done", nullptr, col::DIM, Style::Plain, finish);
   else if (picking) button(s, bx, FOOT, bw, 60, "Start", &ticon_down_22, col::ACC, Style::Solid, finish);

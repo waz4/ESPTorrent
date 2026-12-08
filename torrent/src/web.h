@@ -11,6 +11,8 @@
 // need the header "X-ESPT: 1", which another site's page cannot send.
 #pragma once
 
+#include "host.h"
+
 #include <stddef.h>
 
 namespace web {

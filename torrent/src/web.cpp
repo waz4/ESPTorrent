@@ -961,7 +961,7 @@ static void start_server() {
       {"/*", HTTP_POST, on_other, nullptr},
   };
   for (const auto &u : uris) httpd_register_uri_handler(server, &u);
-  MDNS.begin("esptorrent");
+  MDNS.begin(TORRENT_HOST);
   MDNS.addService("http", "tcp", 80);
   Serial.println("[web] server up");
 }
@@ -979,7 +979,7 @@ void tick() {
   net::tick();
   const bool up = connected();
   if ((up || net::setup() != net::Setup::Off) && !server) start_server();
-  if (up && !was_up && server) Serial.printf("[web] http://%s/ and http://esptorrent.local/\n", WiFi.localIP().toString().c_str());
+  if (up && !was_up && server) Serial.printf("[web] http://%s/ and http://" TORRENT_HOST ".local/\n", WiFi.localIP().toString().c_str());
   was_up = up;
   if (ntp_synced) {
     ntp_synced = false;

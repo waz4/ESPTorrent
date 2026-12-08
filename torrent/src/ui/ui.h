@@ -52,7 +52,7 @@ extern bool add_sd;        // the Add screen's SD card tab
 extern engine::Snapshot snap;
 bool torrent(engine::Torrent &out);  // the torrent `gid`, from snap
 void remove_sheet();       // the Manage sheet, over Details
-void clock_label(lv_obj_t *l);  // updated every minute; cleared on each build
+void clock_label(lv_obj_t *l, bool stacked = false);  // updated every minute; cleared on each build. Stacked: hours over minutes
 // The last 46 seconds of download speed, oldest first, and the most among them.
 constexpr int HISTORY = 46;
 int history(int *out);
@@ -91,7 +91,16 @@ void quick_close();  // at once, no slide
 void files_reset();        // forget the picker's state (a new torrent)
 
 // ---- Kit (kit.cpp) ----
+// NARROW: the LCD 3.49 node's tall screen (172 x 640). Its layouts stack what
+// sits side by side on the 368 x 448 AMOLED, in the same style.
+#ifdef BOARD_LCD349
+constexpr bool NARROW = true;
+constexpr int W = 172, H = 640, PAD = 14, CW = W - 2 * PAD;
+#else
+constexpr bool NARROW = false;
 constexpr int W = 368, H = 448, PAD = 20, CW = W - 2 * PAD;
+#endif
+constexpr int QR = NARROW ? 144 : 172;  // qr_box()'s side
 constexpr int EDGE = 18;         // the quick settings handle's strip along the bottom
 constexpr int FOOT = H - EDGE - 4 - 60;  // where a 60 px bottom button starts
 namespace col {
@@ -139,12 +148,13 @@ void on_click(lv_obj_t *o, Click fn, int arg = 0, bool light = true);
 // A 48 px outlined square with an icon: Back, Close, More.
 lv_obj_t *square_button(lv_obj_t *p, int x, int y, const lv_image_dsc_t *img, uint32_t color, Click fn, int arg = 0);
 // Back at the top left and the title beside it, in capitals.
-void header(lv_obj_t *p, const char *title, Click back, const lv_image_dsc_t *back_icon = &ticon_left_22, int title_w = W - 78 - PAD);
+void header(lv_obj_t *p, const char *title, Click back, const lv_image_dsc_t *back_icon = &ticon_left_22, int title_w = W - (NARROW ? 70 : 78) - PAD);
 // A block button: outlined (Plain: its label in color; Tint: the outline too) or Solid (color, black label).
 enum class Style : uint8_t { Plain, Tint, Solid };
 lv_obj_t *button(lv_obj_t *p, int x, int y, int w, int h, const char *label, const lv_image_dsc_t *img, uint32_t color,
                  Style style, Click fn, int arg = 0);
-// A row of n choices, `on` picked (solid lime).
+// A row of n choices, `on` picked (solid lime). Narrow: two to a row, PILLS_H tall in all.
+constexpr int pills_h(int n) { return NARROW && n > 2 ? (n + 1) / 2 * 54 - 6 : 48; }
 void pills(lv_obj_t *p, int x, int y, int w, const char *const *labels, int n, int on, Click fn);
 // Text tabs with a lime rule under the one that is on; they scroll sideways when too wide.
 // counts (or null) are the figures after the labels; count_labels gets their labels, to update.
@@ -154,7 +164,7 @@ lv_obj_t *toggle(lv_obj_t *p, int x, int y, bool on);
 // The brightness slider: a 48 px block that fills, 5% to 100% in steps of 5 (its value is 1 to 20).
 // on_change gets LV_EVENT_VALUE_CHANGED and LV_EVENT_RELEASED.
 lv_obj_t *brightness_slider(lv_obj_t *p, int x, int y, int w, lv_event_cb_t on_change);
-lv_obj_t *qr_box(lv_obj_t *p, int x, int y, const char *data);  // 172 x 172, white, a QR code in it
+lv_obj_t *qr_box(lv_obj_t *p, int x, int y, const char *data);  // QR x QR, white, a QR code in it
 lv_obj_t *fade_bottom(lv_obj_t *p, int y, int h);  // the list's soft lower edge
 // A sheet over the screen: the screen dims, and a panel h tall sits on the bottom edge.
 // Returns the panel; *root is what to delete. A tap outside calls close.

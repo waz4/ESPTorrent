@@ -3,6 +3,7 @@
 #pragma once
 #include <lvgl.h>
 LV_FONT_DECLARE(doto_60);
+LV_FONT_DECLARE(doto_80);
 LV_FONT_DECLARE(doto_100);
 LV_FONT_DECLARE(doto_110);
 LV_FONT_DECLARE(doto_130);

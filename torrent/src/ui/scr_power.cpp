@@ -53,17 +53,25 @@ static bool update() {
 // A ruled row, 72 px: an icon, what it does, and a line about it in capitals.
 static void row(lv_obj_t *s, int y, const lv_image_dsc_t *img, uint32_t color, const char *title, const char *sub,
                 Click fn, int arg) {
+  const int tx = NARROW ? 50 : 60;
   lv_obj_t *r = clear(s, 0, y, W, 72);
   hr(r, 0);
   icon(r, img, color, PAD, 25);
-  text(r, title, &inter_17_600, col::INK, 60, 14);
-  cap_line(r, sub, col::SUB, 60, 41, W - 60 - PAD);
+  line(r, title, &inter_17_600, col::INK, tx, 14, W - tx - PAD);
+  cap_line(r, sub, col::SUB, tx, 41, W - tx - PAD);
   if (fn) on_click(r, fn, arg);
 }
 
 // What is happening, or being asked: an icon, a title and a paragraph, from the left.
 static void notice(lv_obj_t *s, int y, const lv_image_dsc_t *img, uint32_t color, const char *title, const char *body) {
   icon(s, img, color, PAD, y);
+  if (NARROW) {  // the title may take two lines
+    lv_obj_t *t = text(s, title, &inter_22_600, col::INK, PAD, y + 50);
+    lv_obj_set_width(t, CW);
+    lv_obj_update_layout(t);
+    para(s, body, col::SUB, PAD, y + 50 + lv_obj_get_height(t) + 12, CW);
+    return;
+  }
   line(s, title, &inter_22_600, col::INK, PAD, y + 50, CW);
   para(s, body, col::SUB, PAD, y + 88, CW);
 }
@@ -90,38 +98,48 @@ void power_screen(lv_obj_t *s) {
   }
 
   header(s, "Power", to_settings);
-  l_batt = cap_line(s, "", col::SUB, W - PAD - 200, 30, 200, LV_TEXT_ALIGN_RIGHT);
+  // Narrow: the battery under the title, and everything else that much lower.
+  const int dy = NARROW ? 28 : 0;
+  l_batt = NARROW ? cap_line(s, "", col::SUB, PAD, 76, CW) : cap_line(s, "", col::SUB, W - PAD - 200, 30, 200, LV_TEXT_ALIGN_RIGHT);
   batt_text();
 
   if (confirm != Action::None) {
     const bool off = confirm == Action::Off, eject = confirm == Action::Eject;
-    hr(s, 76);
-    notice(s, 104, off ? &ticon_power_32 : eject ? &ticon_sd_32 : &ticon_restart_32, off || eject ? col::WARN : col::ACC,
+    hr(s, 76 + dy);
+    notice(s, 104 + dy, off ? &ticon_power_32 : eject ? &ticon_sd_32 : &ticon_restart_32, off || eject ? col::WARN : col::ACC,
            off ? "Switch the board off?" : eject ? "Eject the SD card?" : "Restart the board?",
            off     ? "Downloads stop until you press PWR to turn it back on. Their progress is kept."
            : eject ? "Downloads stop and their progress is saved. They carry on after you put a card back in and restart."
                    : "Downloads pause for a few seconds and carry on where they were.");
+    const char *yes = off ? "Switch off" : eject ? "Eject" : "Restart";
+    const uint32_t yc = off || eject ? col::WARN : col::ACC;
+    if (NARROW) {
+      button(s, PAD, FOOT - 68, CW, 60, yes, nullptr, yc, Style::Solid, go);
+      button(s, PAD, FOOT, CW, 60, "Cancel", nullptr, col::INK, Style::Plain, cancel);
+      return;
+    }
     const int bw = (W - 32 - 8) / 2;
     button(s, 16, FOOT, bw, 60, "Cancel", nullptr, col::INK, Style::Plain, cancel);
-    button(s, 16 + bw + 8, FOOT, bw, 60, off ? "Switch off" : eject ? "Eject" : "Restart", nullptr,
-           off || eject ? col::WARN : col::ACC, Style::Solid, go);
+    button(s, 16 + bw + 8, FOOT, bw, 60, yes, nullptr, yc, Style::Solid, go);
     return;
   }
 
   // Four rows, 72 apart, from 76.
-  int y = 76;
-  row(s, y, &ticon_screenoff_22, col::INK, "Screen off", "Touch or PWR wakes it", screen_off, 0);
+  // The narrow screen's lines are shorter.
+  int y = 76 + dy;
+  row(s, y, &ticon_screenoff_22, col::INK, "Screen off", NARROW ? "Tap wakes it" : "Touch or PWR wakes it", screen_off, 0);
   y += 72;
   if (shown_card) {
-    row(s, y, &ticon_sd_22, col::INK, "Eject SD card", "Saves progress, unmounts it", ask, (int)Action::Eject);
+    row(s, y, &ticon_sd_22, col::INK, NARROW ? "Eject card" : "Eject SD card", NARROW ? "Unmounts it" : "Saves progress, unmounts it",
+        ask, (int)Action::Eject);
     y += 72;
   } else if (power::ejected()) {
-    row(s, y, &ticon_check_22, col::ACC, "Card ejected", "Safe to take out. Restart after", nullptr, 0);
+    row(s, y, &ticon_check_22, col::ACC, "Card ejected", NARROW ? "Safe to remove" : "Safe to take out. Restart after", nullptr, 0);
     y += 72;
   }
-  row(s, y, &ticon_restart_22, col::INK, "Restart", "Saves progress first", ask, (int)Action::Restart);
+  row(s, y, &ticon_restart_22, col::INK, "Restart", NARROW ? "Saves first" : "Saves progress first", ask, (int)Action::Restart);
   y += 72;
-  row(s, y, &ticon_power_22, col::WARN, "Power off", "PWR turns it back on", ask, (int)Action::Off);
+  row(s, y, &ticon_power_22, col::WARN, "Power off", NARROW ? "PWR: back on" : "PWR turns it back on", ask, (int)Action::Off);
   hr(s, y + 72);
 }
 

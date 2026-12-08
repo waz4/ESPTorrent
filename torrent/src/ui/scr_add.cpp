@@ -68,18 +68,19 @@ static void phone(lv_obj_t *s, int top) {
   web::sign_in_url(url, sizeof url);  // signs the phone in: it can see the board
   if (!url[0]) {
     icon(s, &ticon_wifi_32, col::SUB, PAD, top + 24);
-    line(s, "Wi-Fi is not connected", &inter_22_600, col::INK, PAD, top + 72, CW);
+    line(s, NARROW ? "No Wi-Fi" : "Wi-Fi is not connected", &inter_22_600, col::INK, PAD, top + 72, CW);
     para(s,
          net::configured() ? "Trying to get back on the network. Or set up another one."
                            : "The web page needs the board on your Wi-Fi.",
          col::SUB, PAD, top + 108, CW);
-    button(s, 16, FOOT, W - 32, 60, "Set up Wi-Fi", &ticon_wifi_22, col::ACC, Style::Solid, go_wifi);
+    button(s, PAD, FOOT, CW, 60, "Set up Wi-Fi", &ticon_wifi_22, col::ACC, Style::Solid, go_wifi);
     return;
   }
-  const int qy = top + (H - EDGE - top - 172 - 62) / 2;
-  qr_box(s, (W - 172) / 2, qy, url);
-  line(s, "Scan to open the web page", &inter_17_600, col::INK, 0, qy + 172 + 16, W, LV_TEXT_ALIGN_CENTER);
-  cap_line(s, "or esptorrent.local", col::SUB, 0, qy + 172 + 46, W, LV_TEXT_ALIGN_CENTER);
+  const int qy = top + (H - EDGE - top - QR - 62) / 2;
+  qr_box(s, (W - QR) / 2, qy, url);
+  line(s, NARROW ? "Scan for the web page" : "Scan to open the web page", NARROW ? &inter_15_600 : &inter_17_600,
+       col::INK, 0, qy + QR + 16, W, LV_TEXT_ALIGN_CENTER);
+  cap_line(s, "or " TORRENT_HOST ".local", col::SUB, 0, qy + QR + 46, W, LV_TEXT_ALIGN_CENTER);
 }
 
 static void sd_card(lv_obj_t *s, int top) {
@@ -121,9 +122,10 @@ static bool add_update() { return add_sd || web::connected() == add_online; }  /
 void add(lv_obj_t *s) {
   add_online = web::connected();
   on_update(add_update);
-  header(s, "Add torrent", back);
+  header(s, NARROW ? "Add" : "Add torrent", back);
   static const char *const TABS[] = {"From a phone", "From the SD card"};
-  tabs(s, 64, TABS, nullptr, 2, add_sd, tab);
+  static const char *const SHORT[] = {"Phone", "SD card"};
+  tabs(s, 64, NARROW ? SHORT : TABS, nullptr, 2, add_sd, tab);
   hr(s, 108);
   int top = 109;
   if (!add_error.empty()) {
@@ -158,7 +160,7 @@ static bool meta_update() {
   char b[48];
   snprintf(b, sizeof b, "%d", t.peers > 999 ? 999 : t.peers);
   lv_label_set_text(m_peers, b);
-  lv_obj_set_x(m_peers_cap, right_of(m_peers) + 10);
+  if (!NARROW) lv_obj_set_x(m_peers_cap, right_of(m_peers) + 10);
   snprintf(b, sizeof b, "%lu:%02lu", (unsigned long)(s / 60), (unsigned long)(s % 60));
   cap_set(m_time, b);
   lv_label_set_text(m_name, t.name.c_str());
@@ -170,7 +172,22 @@ void meta(lv_obj_t *s) {
     m_gid = gid;
     m_since = millis();
   }
-  header(s, "New torrent", cancel, &ticon_x_22);
+  header(s, NARROW ? "Torrent" : "New torrent", cancel, &ticon_x_22);
+  if (NARROW) {  // the time under the caption, the figure's label under the figure
+    cap_line(s, NARROW ? "Getting files" : "Getting file list", col::ACC, PAD, 84, CW, LV_TEXT_ALIGN_LEFT, true);
+    m_time = cap_line(s, "", col::SUB, PAD, 106, CW);
+    m_peers = text(s, "", &doto_80, col::INK, PAD, 142);
+    m_peers_cap = cap(s, "Peers", col::SUB, PAD, 206, true);
+    hr(s, 236);
+    m_name = para(s, "", col::INK, PAD, 252, CW);
+    lv_obj_set_height(m_name, 66);
+    lv_label_set_long_mode(m_name, LV_LABEL_LONG_DOT);
+    para(s, "Once it comes you choose which files to download.", col::SUB, PAD, 330, CW);
+    button(s, PAD, FOOT, CW, 60, "Skip, download all", nullptr, col::INK, Style::Plain, skip);
+    meta_update();
+    on_update(meta_update);
+    return;
+  }
   cap(s, "Getting the file list", col::ACC, PAD, 84, true);
   m_time = cap_line(s, "", col::SUB, W - PAD - 80, 84, 80, LV_TEXT_ALIGN_RIGHT);
   // How many peers it is asking, as the figure.

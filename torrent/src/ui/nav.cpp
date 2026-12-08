@@ -27,7 +27,14 @@ static Screen active = Screen::List, pending = Screen::List;
 static bool queued = false, fade_next = false;
 static Update update_fn = nullptr;
 static lv_obj_t *scroll_obj = nullptr;
-static std::vector<lv_obj_t *> clocks;
+static std::vector<lv_obj_t *> clocks, stacked_clocks;
+
+// "12:34", or "12" over "34" for a stacked one; dashes while the time is unknown.
+static void clock_text(char *b, size_t n, bool stacked) {
+  struct tm t;
+  if (rtc::local(t)) snprintf(b, n, stacked ? "%02d\n%02d" : "%02d:%02d", t.tm_hour, t.tm_min);
+  else snprintf(b, n, stacked ? "--\n--" : "--:--");
+}
 static long clock_minute = -2;
 struct Batt {
   lv_obj_t *body, *fill, *nub;
@@ -38,12 +45,10 @@ static power::Battery batt_shown;
 Screen current() { return active; }
 void on_update(Update u) { update_fn = u; }
 void scroller(lv_obj_t *o) { scroll_obj = o; }
-void clock_label(lv_obj_t *l) {
-  clocks.push_back(l);
+void clock_label(lv_obj_t *l, bool stacked) {
+  (stacked ? stacked_clocks : clocks).push_back(l);
   char b[8];
-  struct tm t;
-  if (rtc::local(t)) snprintf(b, sizeof b, "%02d:%02d", t.tm_hour, t.tm_min);
-  else snprintf(b, sizeof b, "--:--");
+  clock_text(b, sizeof b, stacked);
   lv_label_set_text(l, b);
 }
 
@@ -95,6 +100,7 @@ static void render(void *) {
   update_fn = nullptr;
   scroll_obj = nullptr;
   clocks.clear();
+  stacked_clocks.clear();
   batts.clear();
   lv_obj_t *s = lv_obj_create(nullptr);
   lv_obj_remove_style_all(s);
@@ -298,18 +304,31 @@ static void finished(const std::string &g) {
   close_notice(0);
   notice_gid = g;
   notice_at = millis();
-  const int sh = 256;
+  const int sh = NARROW ? 360 : 256;
   lv_obj_t *panel = bottom_sheet(lv_layer_top(), sh, &notice, nullptr);
-  cap(panel, "Download finished", col::ACC, PAD, 22, true);
+  cap_line(panel, NARROW ? "Finished" : "Download finished", col::ACC, PAD, 22, CW, LV_TEXT_ALIGN_LEFT, true);
   text(panel, "100", &doto_60, col::INK, PAD, 50);
   cap(panel, "%", col::SUB, PAD + 112, 77);
   char size[24], b[160];
   fmt_bytes(size, sizeof size, (double)t.total);
-  cap_line(panel, size, col::SUB, W - PAD - 120, 77, 120, LV_TEXT_ALIGN_RIGHT);
-  line(panel, t.name.c_str(), &inter_17_600, col::INK, PAD, 108, CW);
+  const int dy = NARROW ? 30 : 0;  // the size goes under the figure
+  if (NARROW) cap_line(panel, size, col::SUB, PAD, 104, CW);
+  else cap_line(panel, size, col::SUB, W - PAD - 120, 77, 120, LV_TEXT_ALIGN_RIGHT);
+  if (NARROW) para(panel, t.name.c_str(), col::INK, PAD, 108 + dy, CW);
+  else line(panel, t.name.c_str(), &inter_17_600, col::INK, PAD, 108, CW);
   const float r = settings::SEED_RATIOS[settings::v.seed];
-  if (r > 0) snprintf(b, sizeof b, "Seeding to ratio %.1f", r);
+  if (r > 0) snprintf(b, sizeof b, NARROW ? "Seeding to %.1f" : "Seeding to ratio %.1f", r);
   else snprintf(b, sizeof b, "Saved to %s", engine::download_dir());
+  if (NARROW) {
+    lv_obj_t *n = lv_obj_get_child(panel, -1);  // the name, at most three lines
+    lv_obj_set_height(n, 3 * 20);
+    lv_label_set_long_mode(n, LV_LABEL_LONG_DOT);
+    cap_line(panel, b, col::SUB, PAD, 206, CW);
+    const int by = sh - EDGE - 4 - 52;
+    button(panel, PAD, by - 52 - 8, CW, 52, "Details", nullptr, col::ACC, Style::Solid, close_notice, 1);
+    button(panel, PAD, by, CW, 52, "Close", nullptr, col::INK, Style::Plain, close_notice, 0);
+    return;
+  }
   cap_line(panel, b, col::SUB, PAD, 136, CW);
   const int bw = (W - 32 - 8) / 2;
   button(panel, 16, sh - EDGE - 4 - 60, bw, 60, "Close", nullptr, col::INK, Style::Plain, close_notice, 0);
@@ -414,9 +433,10 @@ void tick() {
   if (m != clock_minute) {
     clock_minute = m;
     char b[8];
-    if (m >= 0) snprintf(b, sizeof b, "%02d:%02d", t.tm_hour, t.tm_min);
-    else snprintf(b, sizeof b, "--:--");
+    clock_text(b, sizeof b, false);
     for (lv_obj_t *l : clocks) lv_label_set_text(l, b);
+    clock_text(b, sizeof b, true);
+    for (lv_obj_t *l : stacked_clocks) lv_label_set_text(l, b);
   }
   const power::Battery bv = power::last();
   if (bv != batt_shown) {

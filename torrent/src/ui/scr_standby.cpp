@@ -8,6 +8,7 @@
 #include <Arduino.h>
 
 #include "hal/rtc.h"
+#include "../host.h"
 #include "ui.h"
 
 namespace tui {
@@ -79,10 +80,45 @@ static bool update() {
   return true;
 }
 
+// The narrow screen: the hours over the minutes in 130 px dot matrix (two
+// figures, 156 of the 172), then the same lines as the wide layout, stacked.
+static void standby_narrow() {
+  lv_obj_t *clk = text(shift, "", &doto_130, CLOCK, (W - 156) / 2, 80);
+  lv_obj_set_style_text_line_space(clk, 13, 0);  // one dot's cell between the two rows
+  clock_label(clk, true);
+  date = cap_line(shift, "", col::DIM, 0, 290, W, LV_TEXT_ALIGN_CENTER);
+
+  shown_locked = locked_down();
+  shown_address = lock_address()[0] != 0;
+  if (shown_locked) {
+    icon(shift, &ticon_lock_22, col::SUB, PAD, 22);
+    cap(shift, "Locked", col::SUB, PAD + 32, 25, true);
+    if (shown_address) {
+      cap(shift, "Unlock at", col::SUB, PAD, 340);
+      line(shift, lock_address(), &inter_17_600, col::INK, PAD, 360, CW);
+      cap_line(shift, "or " TORRENT_HOST ".local", col::DIM, PAD, 388, CW);
+    } else {
+      cap(shift, "Unlock: web page", col::DIM, PAD, 340);
+      cap(shift, "BOOT+PWR: address", col::DIM, PAD, 362);
+    }
+  }
+
+  down = cap(shift, "", LIME, PAD, 512, true);
+  ptext = cap_line(shift, "", col::DIM, PAD, 536, CW);
+  pbar = bar(shift, 0, 562, W, 6, 0, LIME, 0x121314);
+  cap_l = cap_line(shift, "", col::DIM, PAD, 582, CW);
+  update();
+  on_update(update);
+}
+
 void standby(lv_obj_t *s) {
   shifted = millis();
   shift = clear(s, 0, 0, W, H);
   on_click(s, wake, 0, false);
+  if (NARROW) {
+    standby_narrow();
+    return;
+  }
   // 110 px: five cells of 66, 330 of the 368.
   clock_label(text(shift, "", &doto_110, CLOCK, 19, 64));
   date = cap(shift, "", col::DIM, PAD, 172);
@@ -96,7 +132,7 @@ void standby(lv_obj_t *s) {
     if (shown_address) {
       cap(shift, "Unlock at", col::SUB, PAD, 218);
       line(shift, lock_address(), &inter_22_600, col::INK, PAD, 240, CW);
-      cap(shift, "or esptorrent.local", col::DIM, PAD, 274);
+      cap(shift, "or " TORRENT_HOST ".local", col::DIM, PAD, 274);
     } else {
       cap(shift, "Unlock on the web page", col::DIM, PAD, 218);
       cap(shift, "Hold BOOT, press PWR: address", col::DIM, PAD, 240);

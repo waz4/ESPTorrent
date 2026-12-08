@@ -19,10 +19,15 @@
 namespace tui {
 
 static constexpr int TOP = 34;                       // the clock line's height
-static constexpr int GRAPH_Y = 136, GRAPH_H = 44, TABS_Y = GRAPH_Y + GRAPH_H, LIST_Y = TABS_Y + 44;
-static constexpr int ROW_H = 76;
-static constexpr int PCT_W = 108;                    // room for "100" in the 60 px dot matrix
-static constexpr int NAME_W = W - PAD - 36 - PCT_W - 8, WIDE_W = W - PAD - 28 - PAD - 12;
+// NARROW: Up and Free go under the figure as two ruled rows, and a row's
+// percent goes beside its second line, in capitals, rather than in dot matrix.
+static constexpr int GRAPH_Y = NARROW ? 190 : 136, GRAPH_H = 44, TABS_Y = GRAPH_Y + GRAPH_H + (NARROW ? 4 : 0),
+                     LIST_Y = TABS_Y + 44;
+static constexpr int ROW_H = NARROW ? 72 : 76;
+static constexpr int PCT_W = NARROW ? 44 : 108;      // room for "100" in the 60 px dot matrix
+static constexpr int NAME_W = NARROW ? CW : W - PAD - 36 - PCT_W - 8, WIDE_W = NARROW ? CW : W - PAD - 28 - PAD - 12;
+static constexpr int BAR_STEP = NARROW ? 3 : 8, BAR_W = NARROW ? 2 : 6;  // the graph's bars
+static lv_obj_t *l_clock;
 
 struct Card {
   std::string gid;
@@ -228,7 +233,7 @@ static void graph_draw(lv_event_t *e) {
     int h = most > 0 ? (int)((int64_t)v[i] * GRAPH_H / most) : 0;
     if (h < 2) h = 2;
     d.bg_color = tint(col::ACC, v[i] > 0 ? 28 + 72 * i / (HISTORY - 1) : 10);
-    lv_area_t r = {a.x1 + i * 8, a.y2 - h + 1, a.x1 + i * 8 + 5, a.y2};
+    lv_area_t r = {a.x1 + i * BAR_STEP, a.y2 - h + 1, a.x1 + i * BAR_STEP + BAR_W - 1, a.y2};
     lv_draw_rect(layer, &d, &r);
   }
 }
@@ -240,15 +245,27 @@ static void scrolled(lv_event_t *e) {
   if (past == lv_obj_has_flag(l_top, LV_OBJ_FLAG_HIDDEN)) {
     if (past) lv_obj_remove_flag(l_top, LV_OBJ_FLAG_HIDDEN);
     else lv_obj_add_flag(l_top, LV_OBJ_FLAG_HIDDEN);
+    // No room for both on the narrow screen: the speed takes the clock's place.
+    if (NARROW) {
+      if (past) lv_obj_add_flag(l_clock, LV_OBJ_FLAG_HIDDEN);
+      else lv_obj_remove_flag(l_clock, LV_OBJ_FLAG_HIDDEN);
+    }
   }
 }
 
 static void row_labels(lv_obj_t *p, Card &k, int i, const engine::Torrent &t, int dy, uint32_t name_col,
                        uint32_t meta_col, uint32_t pct_col, bool percent) {
   const int w = percent ? NAME_W : WIDE_W;
-  k.name[i] = line(p, "", &inter_17_600, name_col, PAD, 14 + dy, w);
-  k.meta[i] = cap_line(p, "", meta_col, PAD, 46 + dy, w);
+  k.name[i] = line(p, "", &inter_17_600, name_col, PAD, (NARROW ? 12 : 14) + dy, w);
+  k.meta[i] = cap_line(p, "", meta_col, PAD, (NARROW ? 42 : 46) + dy, NARROW ? CW - PCT_W - 4 : w);
   k.pct[i] = nullptr;
+  if (NARROW) {
+    if (percent) {
+      k.pct[i] = line(p, "", &mono_16_700, pct_col, W - PAD - PCT_W, 40 + dy, PCT_W - 12, LV_TEXT_ALIGN_RIGHT);
+      cap(p, "%", pct_col == 0 ? 0 : col::SUB, W - PAD - 10, 42 + dy);
+    }
+    return;
+  }
   if (percent) {
     k.pct[i] = line(p, "", &doto_60, pct_col, W - 36 - PCT_W, 17 + dy, PCT_W, LV_TEXT_ALIGN_RIGHT);
     cap(p, "%", pct_col == 0 ? 0 : col::SUB, W - 32, 44 + dy);
@@ -277,7 +294,10 @@ static void add_row(lv_obj_t *l, const engine::Torrent &t) {
                                 : col::SUB;
   row_labels(row, k, 0, t, 0, quiet && !t.choosing ? col::SUB : col::INK, meta_col,
              t.state == State::Error ? col::WARN : quiet ? col::SUB : col::INK, percent);
-  if (!percent) icon(row, state_icon(t, 28), t.state == State::Done ? col::SUB : state, W - PAD - 28, 24);
+  if (!percent) {
+    if (NARROW) icon(row, state_icon(t, 20), t.state == State::Done ? col::SUB : state, W - PAD - 20, 40);
+    else icon(row, state_icon(t, 28), t.state == State::Done ? col::SUB : state, W - PAD - 28, 24);
+  }
   k.name[1] = k.meta[1] = k.pct[1] = nullptr;
   if (inv) {  // lime, and the same text in black, cut where the lime ends
     k.fill = box(row, 0, 1, fw, ROW_H - 1, 0, col::ACC);
@@ -304,8 +324,9 @@ void list(lv_obj_t *s) {
   built_sd = snap.sd;
 
   // The clock line.
-  clock_label(cap(s, "", col::SUB, PAD, 11, true));
-  l_top = cap(s, "", col::ACC, 84, 11);
+  l_clock = cap(s, "", col::SUB, PAD, 11, true);
+  clock_label(l_clock);
+  l_top = cap(s, "", col::ACC, NARROW ? PAD : 84, 11);
   lv_obj_add_flag(l_top, LV_OBJ_FLAG_HIDDEN);
   battery_icon(s, W - PAD - 22, 13);
   wifi = icon(s, &ticon_wifi_16, col::SUB, W - PAD - 22 - 12 - 16, 11);
@@ -320,13 +341,24 @@ void list(lv_obj_t *s) {
 
   // The headline.
   cap(l, ARROW_DOWN " Down", col::ACC, PAD, 8);
-  l_num = text(l, "", &doto_100, col::INK, PAD, 30);
-  l_unit = cap(l, "", col::SUB, PAD, 112, true);
-  cap(l, ARROW_UP " Up", col::SUB, 232, 30);
-  l_up = text(l, "", &inter_22_600, col::UP, 232, 48);
-  l_free_cap = cap(l, snap.sd ? "Free" : "SD card", col::SUB, 232, 84);
-  l_free = text(l, "", &inter_22_600, snap.sd ? col::INK : col::WARN, 232, 102);
-  graph = clear(l, 0, GRAPH_Y, W, GRAPH_H);
+  if (NARROW) {
+    l_num = text(l, "", &doto_80, col::INK, PAD, 30);
+    l_unit = cap(l, "", col::SUB, PAD, 94, true);
+    hr(l, 120, PAD, CW);
+    cap(l, ARROW_UP " Up", col::SUB, PAD, 131);
+    l_up = line(l, "", &inter_17_600, col::UP, PAD + 40, 128, CW - 40, LV_TEXT_ALIGN_RIGHT);
+    hr(l, 154, PAD, CW);
+    l_free_cap = cap(l, snap.sd ? "Free" : "SD card", col::SUB, PAD, 165);
+    l_free = line(l, "", &inter_17_600, snap.sd ? col::INK : col::WARN, PAD + 60, 162, CW - 60, LV_TEXT_ALIGN_RIGHT);
+  } else {
+    l_num = text(l, "", &doto_100, col::INK, PAD, 30);
+    l_unit = cap(l, "", col::SUB, PAD, 112, true);
+    cap(l, ARROW_UP " Up", col::SUB, 232, 30);
+    l_up = text(l, "", &inter_22_600, col::UP, 232, 48);
+    l_free_cap = cap(l, snap.sd ? "Free" : "SD card", col::SUB, 232, 84);
+    l_free = text(l, "", &inter_22_600, snap.sd ? col::INK : col::WARN, 232, 102);
+  }
+  graph = NARROW ? clear(l, PAD - 1, GRAPH_Y, BAR_STEP * HISTORY, GRAPH_H) : clear(l, 0, GRAPH_Y, W, GRAPH_H);
   lv_obj_add_event_cb(graph, graph_draw, LV_EVENT_DRAW_MAIN, nullptr);
 
   if (built_empty) {
@@ -335,7 +367,7 @@ void list(lv_obj_t *s) {
     para(l,
          snap.sd ? "Add a magnet link from your phone, or a .torrent file from the SD card."
                  : "Downloads go to the SD card. Put one in and restart the board.",
-         col::SUB, PAD, TABS_Y + 52, CW - 80);
+         col::SUB, PAD, TABS_Y + 52, NARROW ? CW : CW - 80);
   } else {
     tabs(l, TABS_Y, FILTER_NAMES, nullptr, FILTERS, filter, set_filter, counts);
     count_text();
@@ -350,8 +382,9 @@ void list(lv_obj_t *s) {
   }
 
   fade_bottom(s, H - 110, 110);
-  fab(s, W - 16 - 56 - 8 - 56, &ticon_sliders_22, false, go_settings);
-  if (snap.sd) fab(s, W - 16 - 56, &ticon_plus_28, true, go_add);
+  const int fx = NARROW ? W - PAD - 56 : W - 16 - 56;
+  fab(s, fx - 8 - 56, &ticon_sliders_22, false, go_settings);
+  if (snap.sd) fab(s, fx, &ticon_plus_28, true, go_add);
   figures();
   on_update(update);
 }

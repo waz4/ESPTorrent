@@ -29,7 +29,7 @@ OUT = ROOT / 'torrent/src/fonts'
 CONV = ROOT / 'tools/assets/node_modules/.bin/lv_font_conv'
 MONO = ROOT / 'assets/fonts/jetbrains-mono/JetBrainsMono-variable.ttf'
 
-DOTO_SIZES = [60, 100, 110, 130]
+DOTO_SIZES = [60, 80, 100, 110, 130]
 DOTO_CHARS = doto.CHARS
 MONO_FONTS = [(14, 500), (14, 700), (16, 700)]
 MONO_EXTRA = '·↓↑°…—'

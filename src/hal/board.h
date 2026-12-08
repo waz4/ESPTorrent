@@ -28,4 +28,10 @@ void i2c_scan(const char *label);
 // The PWR key's level on EXIO4, read over I2C: true while held.
 bool pwr_key_held();
 
+#ifdef BOARD_LCD349
+// LCD 3.49: the expander's SYS_EN line keeps the board powered from the
+// battery; low switches it off (on USB it stays on).
+void sys_power(bool on);
+#endif
+
 }  // namespace board

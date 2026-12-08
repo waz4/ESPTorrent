@@ -1,3 +1,4 @@
+#ifndef BOARD_LCD349  // the LCD 3.49 has no AXP2101: power_lcd349.cpp
 #include "power.h"
 
 #include <Arduino.h>
@@ -159,3 +160,5 @@ void tick() {
 }
 
 }  // namespace power
+
+#endif

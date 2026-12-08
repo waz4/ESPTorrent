@@ -3,6 +3,8 @@
 // colours are the board’s.
 #pragma once
 
+#include "host.h"
+
 static const char SETUP_PAGE[] = R"HTML(<!doctype html>
 <html lang="en"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
@@ -55,7 +57,7 @@ function scan(){
 function poll(){
  fetch('/status').then(function(r){return r.json()}).then(function(j){
   lost=0;
-  if(j.st=='done'){say('Connected to '+j.ssid+'. The board’s page is at esptorrent.local on that network.','ok');$('b').disabled=false;return}
+  if(j.st=='done'){say('Connected to '+j.ssid+'. The board’s page is at )HTML" TORRENT_HOST R"HTML(.local on that network.','ok');$('b').disabled=false;return}
   if(j.st=='failed'){say('Could not join '+j.ssid+'. Check the password and try again.','bad');$('b').disabled=false;return}
   setTimeout(poll,1000)
  }).catch(function(){

@@ -23,8 +23,9 @@ static bool update() { return web::connected() == online; }
 // A ruled row with its value in capitals at the right.
 static void fact(lv_obj_t *l, int y, const char *label, const char *value, uint32_t value_col) {
   hr(l, y);
-  text(l, label, &inter_17_600, col::INK, PAD, y + 15);
-  cap_line(l, value, value_col, W - PAD - 220, y + 18, 220, LV_TEXT_ALIGN_RIGHT);
+  text(l, label, &inter_17_600, col::INK, PAD, y + (NARROW ? 8 : 15));
+  if (NARROW) cap_line(l, value, value_col, PAD, y + 32, CW);  // under it
+  else cap_line(l, value, value_col, W - PAD - 220, y + 18, 220, LV_TEXT_ALIGN_RIGHT);
 }
 
 void web_screen(lv_obj_t *s) {
@@ -43,10 +44,17 @@ void web_screen(lv_obj_t *s) {
   char url[96];
   if (online) {
     web::sign_in_url(url, sizeof url);
-    qr_box(l, (W - 172) / 2, y, url);
-    line(l, "Scan to sign in on your phone", &inter_17_600, col::INK, 0, y + 188, W, LV_TEXT_ALIGN_CENTER);
-    cap_line(l, "or esptorrent.local + password", col::SUB, 0, y + 216, W, LV_TEXT_ALIGN_CENTER);
-    y += 252;
+    qr_box(l, (W - QR) / 2, y, url);
+    if (NARROW) {
+      line(l, "Scan to sign in", &inter_17_600, col::INK, 0, y + QR + 16, W, LV_TEXT_ALIGN_CENTER);
+      cap_line(l, "or " TORRENT_HOST ".local", col::SUB, 0, y + QR + 44, W, LV_TEXT_ALIGN_CENTER);
+      cap_line(l, "+ password", col::SUB, 0, y + QR + 62, W, LV_TEXT_ALIGN_CENTER);
+      y += QR + 96;
+    } else {
+      line(l, "Scan to sign in on your phone", &inter_17_600, col::INK, 0, y + 188, W, LV_TEXT_ALIGN_CENTER);
+      cap_line(l, "or " TORRENT_HOST ".local + password", col::SUB, 0, y + 216, W, LV_TEXT_ALIGN_CENTER);
+      y += 252;
+    }
   }
 
   const char *wifi = online ? web::ssid() : net::configured() ? "Reconnecting" : "Not set up";
@@ -56,7 +64,7 @@ void web_screen(lv_obj_t *s) {
   if (n && url[n - 1] == '/') url[n - 1] = 0;  // 192.168.1.20, not 192.168.1.20/
   fact(l, y + 52, "Address", url[0] ? url + 7 : "-", col::SUB);
   hr(l, y + 104);
-  button(l, 16, y + 116, W - 32, 56, net::configured() ? "Change Wi-Fi" : "Set up Wi-Fi", &ticon_wifi_22, col::ACC,
+  button(l, PAD, y + 116, CW, 56, net::configured() ? "Change Wi-Fi" : "Set up Wi-Fi", &ticon_wifi_22, col::ACC,
          Style::Tint, go_wifi);
   y += 116 + 56 + 14;
 
@@ -64,12 +72,13 @@ void web_screen(lv_obj_t *s) {
   cap(l, "Password", col::SUB, PAD, y + 16);
   const std::string p = auth::shown();
   if (!p.empty()) {
-    lv_obj_t *t = line(l, p.c_str(), &inter_22_600, col::INK, PAD, y + 40, CW);
+    lv_obj_t *t = line(l, p.c_str(), NARROW ? &inter_17_600 : &inter_22_600, col::INK, PAD, y + 40, CW);
     lv_obj_set_style_text_letter_space(t, 1, 0);
   } else {
-    line(l, "One you chose on the web page", &inter_15_500, col::SUB, PAD, y + 44, CW);
+    if (NARROW) para(l, "Chosen on the web page", col::SUB, PAD, y + 40, CW);
+    else line(l, "One you chose on the web page", &inter_15_500, col::SUB, PAD, y + 44, CW);
   }
-  button(l, 16, y + 82, W - 32, 56, "New password", nullptr, col::INK, Style::Plain, renew);
+  button(l, PAD, y + 82, CW, 56, "New password", nullptr, col::INK, Style::Plain, renew);
   para(l, "A new password signs every phone and computer out.", col::SUB, PAD, y + 152, CW);
   fade_bottom(s, H - 40, 40);
 }

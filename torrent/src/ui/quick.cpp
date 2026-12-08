@@ -19,9 +19,11 @@
 
 namespace tui {
 
-static constexpr int SH = 440, MARGIN = 0;    // the panel, the full width of the screen
+// NARROW: the tiles one to a row, shorter, and the sheet taller.
+static constexpr int SH = NARROW ? 600 : 440, MARGIN = 0;
+static constexpr int TILE_H = NARROW ? 56 : 70;    // the panel, the full width of the screen
 static constexpr int OPEN_Y = H - MARGIN - SH, CLOSED_Y = H;
-static constexpr int SW = W - 2 * MARGIN, IP = 16, IW = SW - 2 * IP;  // inner padding and width
+static constexpr int SW = W - 2 * MARGIN, IP = NARROW ? 12 : 16, IW = SW - 2 * IP;  // inner padding and width
 static const char *const LIMIT_LABELS[] = {"1 MB", "3 MB", "5 MB", "None"};
 
 static lv_obj_t *edge, *dim, *sheet;
@@ -211,8 +213,8 @@ static void bright(lv_event_t *e) {
 // A tile: an icon, a title and a line under it in capitals. Outlined; solid lime
 // with black text when on.
 static lv_obj_t *tile(int x, int y, const lv_image_dsc_t *img, bool on, const char *title, const char *sub, Click fn) {
-  const int tw = (IW - 8) / 2;
-  lv_obj_t *t = clear(sheet, x, y, tw, 70);
+  const int tw = NARROW ? IW : (IW - 8) / 2;
+  lv_obj_t *t = clear(sheet, x, y, tw, TILE_H);
   lv_obj_set_style_radius(t, 4, 0);
   if (on) {
     lv_obj_set_style_bg_color(t, c(col::ACC), 0);
@@ -221,9 +223,10 @@ static lv_obj_t *tile(int x, int y, const lv_image_dsc_t *img, bool on, const ch
     lv_obj_set_style_border_width(t, 1, 0);
     lv_obj_set_style_border_color(t, c(col::LINE), 0);
   }
-  icon(t, img, on ? 0x000000 : col::INK, 14, 24);
-  line(t, title, &inter_15_600, on ? 0x000000 : col::INK, 48, 14, tw - 56);
-  lv_obj_t *s = cap_line(t, sub, on ? 0x000000 : col::SUB, 48, 39, tw - 56);
+  const int dy = NARROW ? -7 : 0;
+  icon(t, img, on ? 0x000000 : col::INK, 14, 24 + dy);
+  line(t, title, &inter_15_600, on ? 0x000000 : col::INK, 48, 14 + dy, tw - 56);
+  lv_obj_t *s = cap_line(t, sub, on ? 0x000000 : col::SUB, 48, 39 + dy, tw - 56);
   on_click(t, fn);
   return s;
 }
@@ -247,21 +250,24 @@ static void build() {
 
   box(sheet, (SW - 40) / 2, 9, 40, 4, 0, col::LINE);  // the grabber
   l_time = cap(sheet, "", col::INK, IP + 2, 24, true);
-  l_batt = cap_line(sheet, "", col::SUB, SW - IP - 2 - 180, 24, 180, LV_TEXT_ALIGN_RIGHT);
+  const int bw_ = NARROW ? 90 : 180;
+  l_batt = cap_line(sheet, "", col::SUB, SW - IP - 2 - bw_, 24, bw_, LV_TEXT_ALIGN_RIGHT);
   status_text();
 
   int y = 54;
+  // Where the second tile of a pair goes, and how far down the next pair is.
+  const int x2 = NARROW ? IP : IP + tw + 8, dy2 = NARROW ? TILE_H + 6 : 0, step = NARROW ? TILE_H + 6 : TILE_H + 8;
   const bool wifi = net::connected();
   tile(IP, y, &ticon_wifi_22, wifi, "Wi-Fi", wifi ? net::ssid() : "Not connected", tap_wifi);
   built_active = active_count();
   const bool running = built_active > 0;
-  l_dl_sub = tile(IP + tw + 8, y, running ? &ticon_pause_22 : &ticon_play_22, false,
+  l_dl_sub = tile(x2, y + dy2, running ? &ticon_pause_22 : &ticon_play_22, false,
                   running ? "Pause all" : "Resume all", "", tap_downloads);
   downloads_sub();
-  y += 70 + 8;
+  y += step + dy2;
   tile(IP, y, &ticon_moon_22, settings::v.night, "Night", settings::v.night ? "Half, 0-7 h" : "Off", tap_night);
-  tile(IP + tw + 8, y, &ticon_lock_22, false, "Lock", "PWR unlocks", tap_lock);
-  y += 70 + 12;
+  tile(x2, y + dy2, &ticon_lock_22, false, "Lock", "PWR unlocks", tap_lock);
+  y += step + dy2 + (NARROW ? 6 : 4);
 
   cap(sheet, "Brightness", col::SUB, IP + 2, y);
   l_bright = cap_line(sheet, "", col::INK, SW - IP - 2 - 60, y, 60, LV_TEXT_ALIGN_RIGHT, true);
@@ -271,11 +277,13 @@ static void build() {
 
   cap(sheet, ARROW_DOWN " Limit", col::SUB, IP + 2, y);
   pills(sheet, IP, y + 24, IW, LIMIT_LABELS, 4, settings::v.down, tap_limit);
-  y += 24 + 48 + 12;
+  y += 24 + pills_h(4) + 12;
 
+  // Narrow: the two buttons are their icons alone.
   const int bw = (IW - 8) / 2;
-  button(sheet, IP, y, bw, 48, "Power", &ticon_power_20, col::INK, Style::Plain, tap_power);
-  button(sheet, IP + bw + 8, y, bw, 48, "Settings", &ticon_sliders_20, col::INK, Style::Plain, tap_settings);
+  button(sheet, IP, y, bw, 48, NARROW ? nullptr : "Power", &ticon_power_20, col::INK, Style::Plain, tap_power);
+  button(sheet, IP + bw + 8, y, bw, 48, NARROW ? nullptr : "Settings", &ticon_sliders_20, col::INK, Style::Plain,
+         tap_settings);
 }
 
 // ---- Dragging ---------------------------------------------------------------------------

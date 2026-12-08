@@ -10,6 +10,8 @@
 // Over USB: "s" sends the screen (tools/screenshot.py in the aria2 spike), "0" to
 // "9" and "a" show a screen, "m<magnet link>" adds a magnet link, "t<x>,<y>" taps.
 #include <Arduino.h>
+#include <WiFi.h>
+#include <esp_wifi.h>
 #include <esp_heap_caps.h>
 #include <lvgl.h>
 
@@ -69,6 +71,7 @@ static void serial_commands() {
       continue;
     }
     line[n] = 0;
+    if (n && line[0] != 's') lv_display_trigger_activity(nullptr);  // a command is a touch, for the sleep timer
     if (n == 1 && line[0] == 's') display::capture_usb();
     else if (n == 1 && line[0] >= '0' && line[0] <= '9') tui::show((tui::Screen)(line[0] - '0'));
     else if (n == 1 && line[0] == 'a') tui::show(tui::Screen::Standby);
@@ -77,6 +80,24 @@ static void serial_commands() {
     else if (n == 1 && line[0] == 'p') tui::show(tui::Screen::Power);
     else if (n == 1 && line[0] == 'w') net::drop();  // test: as if the router went away
     else if (n == 1 && line[0] == 'B') power::dump();
+    else if (n == 1 && line[0] == 'W') {  // the networks in range, and how strong
+      if (!net::connected()) WiFi.disconnect(false, false);  // a join in progress makes the scan fail
+      wifi_country_t cc{};
+      esp_wifi_get_country(&cc);
+      int8_t txp = 0;
+      esp_wifi_get_max_tx_power(&txp);
+      int k = WiFi.scanNetworks(false, true, false, 400);
+      if (k < 0) {
+        delay(500);
+        k = WiFi.scanNetworks(false, true, false, 400);
+      }
+      Serial.printf("[net] scan: %d network(s); status %d; country %.2s ch %u-%u; tx %d dBm\n", k, (int)WiFi.status(),
+                    cc.cc, cc.schan, cc.schan + cc.nchan - 1, txp / 4);
+      for (int i = 0; i < k; i++)
+        Serial.printf("[net]   %-32s %4d dBm ch %2d %s\n", WiFi.SSID(i).c_str(), (int)WiFi.RSSI(i), (int)WiFi.channel(i),
+                      WiFi.encryptionType(i) == WIFI_AUTH_OPEN ? "open" : "");
+      WiFi.scanDelete();
+    }
     else if (n == 1 && line[0] == 'f') display::benchmark(10);  // full redraws of what is showing, timed
     else if (n == 1 && line[0] == 'P') tui::key_pwr();          // test: as the PWR key
     else if (n == 1 && line[0] == 'K') tui::key_boot();         // test: as the BOOT key
