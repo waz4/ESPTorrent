@@ -20,6 +20,7 @@
 
 #include "port/big_file.h"  // aria2-embedded's aria2
 #include "auth.h"
+#include "autoadd.h"
 #include "engine.h"
 #include "hal/rtc.h"
 #include "net.h"
@@ -796,6 +797,26 @@ static esp_err_t api_settings(httpd_req_t *r, const std::string &form) {
   return send_json(r, "{}");
 }
 
+// The watch folder and RSS feeds (autoadd.h): GET reads them, POST changes the
+// fields it has. "feeds" is one feed a line, "url<TAB>include<TAB>exclude".
+static esp_err_t api_autoadd(httpd_req_t *r, const std::string &form, bool post) {
+  if (post) {
+    autoadd::Config c = autoadd::config();
+    std::string v, err;
+    if (field(form, "watch", v)) c.watch = v == "1";
+    if (field(form, "dir", v)) c.dir = v;
+    if (field(form, "rss", v)) c.rss = v == "1";
+    const int every = field_int(form, "every", -1);
+    if (every >= 0) c.every = every;
+    if (field(form, "feeds", v) && !autoadd::parse_feeds(v, c.feeds, err)) return fail(r, "400 Bad Request", err.c_str());
+    if (!autoadd::set(c, err)) return fail(r, "400 Bad Request", err.c_str());
+    if (field_int(form, "now", 0)) autoadd::check_now();
+  }
+  std::string o;
+  autoadd::json(o);
+  return send_json(r, o);
+}
+
 // Lockdown (ui.h). Anyone signed in can turn it on; turning it off takes the
 // password again, typed now: a phone left signed in is not enough.
 static esp_err_t api_lock(httpd_req_t *r, const std::string &form) {
@@ -944,6 +965,7 @@ static esp_err_t on_api(httpd_req_t *r) {
     tailnet::status_json(o);
     return send_json(r, o);
   }
+  if (path == "/api/autoadd") return api_autoadd(r, form, post);
   if (!post) return fail(r, "404 Not Found", "No such thing.");
   if (path == "/api/act") return api_act(r, form);
   if (path == "/api/select") return api_select(r, form);

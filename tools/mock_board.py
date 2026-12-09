@@ -15,6 +15,9 @@ L = [
 LOCK = [False]
 TS = dict(on=False, state='off', ip='', name='esptorrent', key=False, peers=0, dropped_in=0, dropped_out=0, bound=0, refused=0, login='')
 SET = dict(down=3, up=1, night=False, seed=2, running=1)
+AUTO = dict(watch=True, dir='watch', rss=True, every=1, busy=False,
+  feeds=[dict(url='https://example.org/feed.xml', inc='bunny|sintel', exc='720p', note='14:02 · 20 items, 2 match, 1 added')],
+  log=['14:01 sintel.torrent: added', '14:02 Big Buck Bunny 1080p: added'])
 FILES = [dict(i=1, path='Sintel.2010.4K.mkv', len=int(3.6*GB), done=int(2.3*GB), sel=True)] + \
   [dict(i=2+k, path='Subtitles/sintel_%s.srt' % l, len=40*1024, done=40*1024 if k < 2 else 0, sel=k < 3) for k, l in enumerate(['en','pt','es','fr','de','it'])] + \
   [dict(i=8, path='Extras/Making of.mp4', len=300*MB, done=0, sel=False), dict(i=9, path='Extras/poster.png', len=10*MB, done=0, sel=False)]
@@ -53,6 +56,15 @@ class H(http.server.BaseHTTPRequestHandler):
         if p == 'settings':
             for k, v in form.items(): SET[k] = bool(int(v[0])) if k == 'night' else int(v[0])
             return self.js({})
+        if p == 'autoadd':
+            for k in ('watch', 'rss'):
+                if k in form: AUTO[k] = form[k][0] == '1'
+            if 'dir' in form: AUTO['dir'] = form['dir'][0]
+            if 'every' in form: AUTO['every'] = int(form['every'][0])
+            if 'feeds' in form:
+                AUTO['feeds'] = [dict(url=(l.split('\t') + ['', ''])[0], inc=(l.split('\t') + ['', ''])[1], exc=(l.split('\t') + ['', ''])[2], note='') for l in form['feeds'][0].split('\n') if l.strip()]
+            if 'now' in form: AUTO['log'].append(time.strftime('%H:%M') + ' Checked')
+            return self.js(AUTO)
         if p == 'lock':
             if form['on'][0] == '0' and form.get('password', [''])[0] != 'test': return self.js(dict(error='The password is wrong.'), 403)
             LOCK[0] = form['on'][0] == '1'; return self.js({})

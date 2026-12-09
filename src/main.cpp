@@ -5,6 +5,7 @@
 //   storage.cpp   the SD card, then the torrent engine (aria2-embedded)
 //   web.cpp       Wi-Fi, NTP and the phone page
 //   settings.cpp  limits, seeding, the screen, in NVS
+//   autoadd.cpp   the watch folder and RSS feeds
 //   ui/           the screens (design/ESPTorrent-v3.html)
 //
 // Over USB: "s" sends the screen (tools/screenshot.py in the aria2 spike), "0" to
@@ -17,6 +18,7 @@
 #include <lvgl.h>
 
 #include "auth.h"
+#include "autoadd.h"
 #include "engine.h"
 #include "hal/board.h"
 #include "hal/buttons.h"
@@ -167,6 +169,7 @@ void setup() {
   tailnet::begin();  // starts once Wi-Fi is up, if turned on
   settings::begin();  // first: the engine reads the seeding setting before it brings torrents back
   storage::begin();
+  autoadd::begin();
   tui::begin();
   Serial.printf("[boot] ready, %u KB internal RAM free\n", (unsigned)(heap_caps_get_free_size(MALLOC_CAP_INTERNAL) / 1024));
 }
@@ -176,6 +179,7 @@ void loop() {
   web::tick();
   tailnet::tick();
   settings::tick();
+  autoadd::tick();
   power::tick();
   switch (buttons::poll()) {
     case buttons::Event::Boot: tui::key_boot(); break;
