@@ -20,6 +20,7 @@
 
 #include "port/big_file.h"  // aria2-embedded's aria2
 #include "auth.h"
+#include "dav.h"
 #include "engine.h"
 #include "hal/rtc.h"
 #include "net.h"
@@ -186,6 +187,9 @@ static esp_err_t api_state(httpd_req_t *r) {
   const settings::Values &v = settings::v;
   snprintf(b, sizeof b, "],\"settings\":{\"down\":%d,\"up\":%d,\"night\":%s,\"seed\":%d,\"running\":%d},\"locked\":%s}", v.down, v.up,
            v.night ? "true" : "false", v.seed, v.running, settings::lockdown() ? "true" : "false");
+  o += b;
+  o.pop_back();  // the card shared over WebDAV (dav.h): 0 off, 1 read-only, 2 read and write
+  snprintf(b, sizeof b, ",\"share\":%d}", (int)dav::mode());
   o += b;
   return send_json(r, o);
 }
@@ -920,6 +924,12 @@ static esp_err_t on_api(httpd_req_t *r) {
   if (path == "/api/settings") return api_settings(r, form);
   if (path == "/api/password") return api_password(r, form, sid);
   if (path == "/api/lock") return api_lock(r, form);
+  if (path == "/api/share") {
+    const int m = field_int(form, "mode", -1);
+    if (m < 0 || m > 2) return fail(r, "400 Bad Request", "Off, read-only or read and write?");
+    dav::set_mode((dav::Mode)m);
+    return send_json(r, "{}");
+  }
   if (path == "/api/logout") {
     auth::end_session(sid);
     set_cookie(r, "");
@@ -949,6 +959,8 @@ static void start_server() {
   cfg.stack_size = 10240;
   cfg.lru_purge_enable = true;
   cfg.uri_match_fn = httpd_uri_match_wildcard;
+  cfg.open_fn = dav::on_open;
+  cfg.max_req_hdr_len = 2048;  // WebDAV clients send long Destination and If headers
   if (httpd_start(&server, &cfg) != ESP_OK) {
     server = nullptr;
     return;
@@ -960,14 +972,18 @@ static void start_server() {
       {"/*", HTTP_GET, on_other, nullptr},
       {"/*", HTTP_POST, on_other, nullptr},
   };
+  dav::attach(server);  // first: "/*" below would take /dav too
   for (const auto &u : uris) httpd_register_uri_handler(server, &u);
   MDNS.begin(TORRENT_HOST);
   MDNS.addService("http", "tcp", 80);
+  MDNS.addService("webdav", "tcp", 80);
+  MDNS.addServiceTxt("webdav", "tcp", "path", "/dav/");
   Serial.println("[web] server up");
 }
 
 void begin() {
   auth::begin();
+  dav::begin();
   sntp_set_time_sync_notification_cb([](timeval *) { ntp_synced = true; });
   net::begin();
   configTzTime(getenv("TZ") ? getenv("TZ") : "WET0WEST,M3.5.0/1,M10.5.0", "pool.ntp.org", "time.google.com");

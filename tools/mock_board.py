@@ -13,6 +13,7 @@ L = [
  dict(gid='0'*16, name='Elephants Dream', state='error', total=800*MB, done=96*MB, uploaded=0, down=0, up=0, peers=0, files=1, picked=1, error=9, finished=0, ratio=1.0, choosing=False, checking=False, no_seed=False),
 ]
 LOCK = [False]
+SHARE = [1]  # the card over WebDAV: 0 off, 1 read-only, 2 read and write
 SET = dict(down=3, up=1, night=False, seed=2, running=1)
 FILES = [dict(i=1, path='Sintel.2010.4K.mkv', len=int(3.6*GB), done=int(2.3*GB), sel=True)] + \
   [dict(i=2+k, path='Subtitles/sintel_%s.srt' % l, len=40*1024, done=40*1024 if k < 2 else 0, sel=k < 3) for k, l in enumerate(['en','pt','es','fr','de','it'])] + \
@@ -31,7 +32,7 @@ class H(http.server.BaseHTTPRequestHandler):
             if a['state'] == 'downloading':
                 a['down'] = int((1.6 + 0.9 * math.sin(t / 5)) * MB); a['done'] = min(a['total'], a['done'] + a['down'])
             down = sum(x['down'] for x in L if x['state'] == 'downloading'); up = sum(x['up'] for x in L)
-            return self.js(dict(down=down, up=up, sd=True, ram=False, sd_total=64*GB, sd_free=int(21.4*GB), seq=int(t), list=L, settings=SET, locked=LOCK[0]))
+            return self.js(dict(down=down, up=up, sd=True, ram=False, sd_total=64*GB, sd_free=int(21.4*GB), seq=int(t), list=L, settings=SET, locked=LOCK[0], share=SHARE[0]))
         if p == 'files': return self.js(dict(files=FILES))
         if p == 'browse':
             path = q.get('path', [''])[0]
@@ -55,6 +56,8 @@ class H(http.server.BaseHTTPRequestHandler):
         if p == 'lock':
             if form['on'][0] == '0' and form.get('password', [''])[0] != 'test': return self.js(dict(error='The password is wrong.'), 403)
             LOCK[0] = form['on'][0] == '1'; return self.js({})
+        if p == 'share':
+            SHARE[0] = int(form['mode'][0]); return self.js({})
         if p == 'magnet':
             L.insert(0, dict(gid='%016x' % int(time.time()), name='New magnet', state='metadata', total=0, done=0, uploaded=0, down=0, up=0, peers=1, files=0, picked=0, error=0, finished=0, ratio=1.0, choosing=False, checking=False, no_seed=False)); return self.js({})
         return self.js({})

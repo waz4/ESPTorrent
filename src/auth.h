@@ -41,6 +41,9 @@ void generate();
 // The password, if the board made it up (and so may show it); "" otherwise.
 std::string shown();
 
+// Goes up whenever the password changes (for caches of a checked password).
+uint32_t generation();
+
 std::string new_key();                 // a one-time sign-in key, for a QR code
 bool use_key(const std::string &key);  // true once per key, within 10 minutes
 

@@ -6,6 +6,7 @@
 #include <mbedtls/md.h>
 #include <mbedtls/pkcs5.h>
 
+#include <atomic>
 #include <mutex>
 #include <vector>
 
@@ -26,6 +27,7 @@ static std::string made_up;               // the board's own password, shown on 
 static std::vector<std::string> sessions;  // oldest first
 static int fails = 0;
 static uint32_t locked_until = 0;
+static std::atomic<uint32_t> gen{0};
 
 struct Key {
   std::string key;
@@ -68,6 +70,7 @@ static void save_sessions() {
 static void store(const std::string &pw, bool show) {
   esp_fill_random(salt, sizeof salt);
   derive(pw, salt, hash);
+  gen++;
   prefs.putBytes("salt", salt, sizeof salt);
   prefs.putBytes("hash", hash, sizeof hash);
   made_up = show ? pw : "";
@@ -183,6 +186,8 @@ std::string shown() {
   std::lock_guard<std::mutex> g(lock);
   return made_up;
 }
+
+uint32_t generation() { return gen; }
 
 std::string new_key() {
   std::lock_guard<std::mutex> g(lock);

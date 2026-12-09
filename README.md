@@ -33,6 +33,7 @@ and hands the finished files back to you over Wi-Fi.
 | Filters: Ongoing, Done, Stopped, New | Password sign-in; scan a QR code on the board to sign a phone in |
 | Quick settings (swipe up): Wi-Fi, pause all, Night, Lock, brightness, speed limit | **Lockdown**: disable the touch screen, keys and power button until the password is typed again |
 | Standby clock that dims and shifts against burn-in | Works offline on your LAN, no cloud, no account |
+| | **The card as a network drive** (WebDAV) in Finder, Explorer or a file manager |
 
 **Engine and storage**
 
@@ -144,12 +145,62 @@ pio run -t upload -t monitor
 
 Downloads go to `/downloads` on the card; `.torrent` files placed in `/torrents` show up under **Add › SD card**.
 
+## Share the card (WebDAV)
+
+The board shares its SD card as a network drive at `http://esptorrent.local/dav/`
+(or `http://<the board's IP>/dav/`). Sign in with the web page's password; any user
+name works. In the web page's **Settings › Share the card** pick:
+
+- **Read only** (the default): open, copy and stream files from the card.
+- **Read & write**: also copy files to the card, make folders, rename and delete.
+  Files the board is downloading or seeding (and paused torrents) cannot be
+  deleted, moved or overwritten, and its own `.esptorrent` folder is not shared.
+- **Off**.
+
+**macOS**: Finder › Go › Connect to Server (⌘K), enter `http://esptorrent.local/dav/`,
+then **Connect** and the password. Read only mounts read-only; Read & write mounts
+read and write.
+
+**Windows**: File Explorer › This PC › Map network drive › *Connect to a Web site
+that you can use to store your documents*, or type `\\esptorrent.local\dav` in the
+address bar. Windows only sends a password over plain HTTP after one change: as
+administrator, set `HKLM\SYSTEM\CurrentControlSet\Services\WebClient\Parameters\BasicAuthLevel`
+to `2` and restart the WebClient service (`net stop webclient && net start webclient`).
+Without it, use a WebDAV client such as WinSCP or Cyberduck.
+
+**Linux**: in GNOME Files or KDE Dolphin, Other Locations › Connect to Server,
+`dav://esptorrent.local/dav/`. From a shell, with davfs2:
+
+```bash
+sudo mount -t davfs http://esptorrent.local/dav/ /mnt/esptorrent
+```
+
+**Phones**: iOS Files › ⋯ › Connect to Server takes SMB only, so use an app with
+WebDAV (Documents by Readdle, FE File Explorer); on Android, Solid Explorer, CX File
+Explorer or Material Files.
+
+**curl**:
+
+```bash
+curl -u x:PASSWORD -X PROPFIND -H 'Depth: 1' http://esptorrent.local/dav/downloads/
+curl -u x:PASSWORD -r 0-1023 -o head.bin http://esptorrent.local/dav/downloads/file.mkv
+curl -u x:PASSWORD -T notes.txt http://esptorrent.local/dav/notes.txt
+curl -u x:PASSWORD -X DELETE http://esptorrent.local/dav/notes.txt
+```
+
+It runs on the web page's own server, so it costs aria2 no sockets. Copying a big
+file *to* the card holds up the web page until it is done; reading from the card
+does not. Locks are pretended (Finder needs them to mount read and write), so two
+computers writing the same file at once is up to you. Paths stop at about 500
+characters (ESP-IDF's URI limit).
+
 ## Project layout
 
 ```
 platformio.ini      the three builds
 src/storage.*       mounts the SD card on this board's pins, starts the engine (aria2-embedded)
 src/web.*           HTTP API and the web page's server
+src/dav.*           the card over WebDAV, on the same server
 src/ui/             LVGL screens
 src/hal/            board drivers: display, touch, keys, RTC (AMOLED 1.8 and LCD 3.49)
 src/power*.cpp      battery, power-off, screen off, SD eject

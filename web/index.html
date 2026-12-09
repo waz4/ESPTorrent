@@ -801,6 +801,7 @@ function buildSettings() {
       <div class="gap"></div><button class="btn wide">Change password</button>
       <p class="note">Signs out every other phone and computer.</p></form>
     <div class="set" id="lk"></div>
+    <div class="set" id="dv"></div>
     <div class="set"><button class="btn wide" id="lo" style="color:var(--sub)">Sign out</button></div>`);
   $('#pf').onsubmit = async e => {
     e.preventDefault();
@@ -847,11 +848,27 @@ function updLock() {
     catch (x) { $('#um').innerHTML = `<div class="msg err">${esc(x.message)}</div>`; b.disabled = false; }
   };
 }
+// The card as a network drive (WebDAV at /dav/): off, read-only or read and write.
+function updShare() {
+  const el = $('#dv');
+  if (!el || S.share === undefined) return;
+  const names = ['Off', 'Read only', 'Read & write'], addr = location.origin + '/dav/';
+  if (!put(el, `<div class="hd"><span class="m">Share the card</span><span class="mb">${names[S.share]}</span></div>
+    <div class="pills" style="grid-template-columns:repeat(3,1fr)">${names.map((l, i) => `<button class="pill ${S.share === i ? 'on' : ''}" data-s="${i}">${l}</button>`).join('')}</div>
+    <p class="note">${S.share ? `Connect a computer or phone to <b class="m" style="text-transform:none;letter-spacing:0">${esc(addr)}</b> as a network drive (WebDAV), with this page's password and any user name.${S.share === 2 ? ' Files the board is downloading or seeding cannot be deleted, moved or overwritten.' : ''}` : 'Computers and phones on this network can open the card as a network drive (WebDAV), with this page\'s password.'}</p>`)) return;
+  el.querySelectorAll('[data-s]').forEach(b => b.onclick = async () => {
+    const m = +b.dataset.s;
+    if (m === S.share) return;
+    S.share = m; updShare();
+    try { await api('share', {mode: m}); } catch (e) { toast(e.message, true); poll(); }
+  });
+}
 function pills(key, labels) {
   return `<div class="pills">${labels.map((l, i) => `<button class="pill ${S.settings[key] === i ? 'on' : ''}" data-k="${key}" data-v="${i}">${l.replace('/s', '')}</button>`).join('')}</div>`;
 }
 function updSettings() {
   updLock();
+  updShare();
   const v = S.settings, ss = $('#ss');
   const used = S.sd_total - S.sd_free, dl = Math.min(S.list.reduce((s, t) => s + t.done, 0), used);
   const [n, u] = figBytes(used);
