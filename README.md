@@ -97,6 +97,25 @@ power and the glue.
 | **Battery** | Optional LiPo on the board's connector |
 | **Also runs on** | Waveshare ESP32-S3-Touch-LCD-3.49 (172×640 IPS), build env `torrent_lcd349` |
 
+## Flash from the browser
+
+No toolchain needed: open **[waz4.github.io/ESPTorrent](https://waz4.github.io/ESPTorrent/)** in Chrome, Edge or Opera on a computer,
+plug the board in over USB-C, pick your board and press **Connect & install**. It flashes the latest
+[release](https://github.com/waz4/ESPTorrent/releases/latest) (built from a `v*` tag by
+[`release.yml`](.github/workflows/release.yml)). Updating keeps the board's Wi-Fi and settings unless you choose to erase.
+If no port shows up, hold **BOOT** while plugging the board in.
+
+After flashing, set up Wi-Fi from the board itself (release builds have no `secrets.h`):
+
+1. Put in a microSD card and reset the board.
+2. With no Wi-Fi saved, the screen shows a hotspot, `ESPTorrent-XXXX`, and its password. Join it from your phone; the setup page opens on its own.
+3. Pick your network and type its password. Then open `http://esptorrent.local` as in [First run](#first-run).
+
+Each release also has the firmware as files: `esptorrent-<board>-<version>.bin`, one image to write at `0x0`
+(`esptool --chip esp32s3 write-flash 0x0 esptorrent-amoled18-v….bin`), and a `-parts.zip` with the bootloader,
+partition table, `boot_app0` and app at their own offsets (`0x0`, `0x8000`, `0xe000`, `0x10000`). The single image fills
+`0x9000`–`0xe000` with blanks, so it also clears the saved Wi-Fi and settings; the parts and the web flasher don't.
+
 ## Build and flash
 
 You need [PlatformIO](https://platformio.org/install) (CLI or the VS Code extension).
@@ -154,6 +173,8 @@ src/ui/             LVGL screens
 src/hal/            board drivers: display, touch, keys, RTC (AMOLED 1.8 and LCD 3.49)
 src/power*.cpp      battery, power-off, screen off, SD eject
 web/index.html      the web page, embedded in the firmware
+flasher/index.html  the browser flasher (ESP Web Tools), published to GitHub Pages with each release
+tools/release/      packs a build into release images and builds the flasher site
 tools/              font/icon generators, mock_board.py, screenshot.py
 design/             the screen designs (HTML mockups)
 docs/               measurements, dated benchmarks and test runs, SD card checklist, media

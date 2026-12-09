@@ -1,0 +1,136 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="color-scheme" content="dark">
+<meta name="theme-color" content="#000000">
+<title>Flash ESPTorrent</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Crect width='24' height='24' fill='%23C6F135'/%3E%3Cpath d='M12 5v13M18 12l-6 6-6-6' stroke='%23000' stroke-width='3' fill='none'/%3E%3C/svg%3E">
+<!-- ESP Web Tools: flashes over Web Serial (Chrome, Edge, Opera on a computer). -->
+<script type="module" src="https://unpkg.com/esp-web-tools@10.2.1/dist/web/install-button.js?module"></script>
+<style>
+/* The board's web page (web/index.html): square and full-bleed on black, lime,
+   dot-matrix figures, capital monospace labels. Its fonts are copied in when the
+   site is built (tools/release/site.py). */
+/*FONTS*/
+/*END FONTS*/
+:root{
+  --bg:#000;--ink:#F3F3EE;--sub:#8F939A;--dim:#565A61;--hair:#1F2124;--line:#2E3136;--press:#1A1C1F;
+  --acc:#C6F135;--warn:#FF6A3D;
+  --mono:"JBM",ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;--dot:"Doto",var(--mono);
+  --gut:20px;
+  /* ESP Web Tools' dialog */
+  --mdc-theme-primary:#C6F135;--mdc-theme-on-primary:#000;
+}
+*{box-sizing:border-box}
+html{background:var(--bg);-webkit-text-size-adjust:100%}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.45 Inter,system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;
+  -webkit-font-smoothing:antialiased;min-height:100vh}
+a{color:var(--acc)}
+:focus-visible{outline:2px solid var(--acc);outline-offset:2px}
+.m,.mb{font:500 12.5px/16px var(--mono);letter-spacing:.07em;text-transform:uppercase}
+.mb{font-weight:700}
+.n{font-family:var(--dot);font-weight:900;line-height:.8;letter-spacing:-.02em}
+.sub{color:var(--sub)}.dim{color:var(--dim)}.acc{color:var(--acc)}.warn{color:var(--warn)}
+code{font:500 14px var(--mono);color:var(--ink);background:#111214;padding:1px 5px;border-radius:3px}
+
+main{max-width:640px;margin:0 auto;padding-bottom:calc(48px + env(safe-area-inset-bottom))}
+#hero{position:relative;padding:20px var(--gut) 0;overflow:hidden;border-bottom:1px solid var(--hair)}
+#hero .fig{display:flex;align-items:flex-end;gap:10px;margin:14px 0 10px}
+#hero .n{font-size:96px;margin-left:-2px}
+#hero p{margin:0 0 54px;color:var(--sub);max-width:440px}
+#gr{position:absolute;left:0;right:0;bottom:0;height:36px;display:flex;align-items:flex-end;gap:2px}
+#gr i{flex:1;background:var(--acc);min-height:2px}
+
+section{padding:22px var(--gut) 6px}
+h2{margin:0 0 14px}
+.board{position:relative;display:grid;grid-template-columns:auto minmax(0,1fr);column-gap:14px;align-items:center;
+  min-height:76px;padding:12px var(--gut);margin:0 calc(var(--gut) * -1);border-bottom:1px solid var(--hair);cursor:pointer}
+.board:first-of-type{border-top:1px solid var(--hair)}
+.board:hover{background:#0B0C0D}
+.board input{appearance:none;width:22px;height:22px;margin:0;border:2px solid var(--line);border-radius:2px;display:grid;place-items:center}
+.board input:checked{border-color:var(--acc);background:var(--acc)}
+.board input:checked::after{content:"";width:8px;height:8px;background:#000}
+.board b{display:block;font-weight:600;font-size:17px;line-height:22px}
+.board span{display:block;margin-top:3px}
+.board:has(input:checked){box-shadow:inset 4px 0 0 var(--acc)}
+
+.btn{width:100%;height:56px;border-radius:4px;padding:0 18px;display:flex;align-items:center;justify-content:center;gap:10px;cursor:pointer;
+  border:1px solid var(--acc);background:var(--acc);color:#000;font:700 14px var(--mono);letter-spacing:.08em;text-transform:uppercase}
+.btn:hover{background:#D6FF4A}
+.btn svg{width:22px;height:22px;fill:none;stroke:currentColor;stroke-width:2.6;stroke-linecap:square}
+esp-web-install-button{display:block}
+.box{border:1px solid var(--line);border-radius:4px;padding:14px 16px;color:var(--sub);font-size:15px}
+.box b{color:var(--ink)}
+.note{color:var(--sub);font-size:14px;margin:12px 0 0}
+
+ol{margin:0;padding:0;list-style:none;counter-reset:s}
+ol li{counter-increment:s;display:grid;grid-template-columns:44px minmax(0,1fr);padding:14px 0;border-top:1px solid var(--hair);color:var(--sub)}
+ol li::before{content:counter(s);font:900 34px/.8 var(--dot);color:var(--acc)}
+ol li b{color:var(--ink);font-weight:600}
+.links{display:flex;flex-wrap:wrap;gap:8px 22px;padding:18px var(--gut) 0}
+.links a{color:var(--sub);text-decoration:none}
+.links a:hover{color:var(--ink)}
+</style>
+</head>
+<body>
+<main>
+  <header id="hero">
+    <div class="mb">ESPTorrent<span class="dim"> · Web flasher</span></div>
+    <div class="fig"><span class="n" id="ver">__VERSION__</span><span class="m sub" style="padding-bottom:2px">Firmware</span></div>
+    <p>Put the latest ESPTorrent on your board from this page: plug it in over USB, pick it below, press Install. No toolchain, nothing to download.</p>
+    <div id="gr" aria-hidden="true"></div>
+  </header>
+
+  <section>
+    <h2 class="mb sub">1 · Your board</h2>
+    <label class="board"><input type="radio" name="board" value="amoled18" checked>
+      <div><b>ESP32-S3-Touch-AMOLED-1.8</b><span class="m dim">Waveshare · 368×448 AMOLED · the main one</span></div></label>
+    <label class="board"><input type="radio" name="board" value="lcd349">
+      <div><b>ESP32-S3-Touch-LCD-3.49</b><span class="m dim">Waveshare · 172×640 IPS · joins as esptorrent2</span></div></label>
+  </section>
+
+  <section>
+    <h2 class="mb sub">2 · Install</h2>
+    <esp-web-install-button id="install" manifest="manifest-amoled18.json">
+      <button slot="activate" class="btn"><svg viewBox="0 0 24 24"><path d="M12 4v13M18 11l-6 6-6-6M5 21h14"/></svg>Connect &amp; install</button>
+      <div slot="unsupported" class="box"><b class="warn">This browser can't reach USB.</b> Open this page in Chrome, Edge or Opera on a computer (Web Serial). Safari, Firefox and phones can't flash.</div>
+      <div slot="not-allowed" class="box"><b class="warn">USB needs a secure page.</b> Open it over https (or localhost).</div>
+    </esp-web-install-button>
+    <p class="note">Use a USB-C cable that carries data. If no port shows up, unplug the board, hold <b>BOOT</b> while plugging it back in, and try again. Updating keeps the board's Wi-Fi and settings unless you choose to erase it.</p>
+  </section>
+
+  <section>
+    <h2 class="mb sub">3 · First start</h2>
+    <ol>
+      <li><span>Put in a microSD card (exFAT is best) and reset the board.</span></li>
+      <li><span>With no Wi-Fi saved, the screen shows a hotspot, <b>ESPTorrent-XXXX</b>, and its password. Join it from your phone; the setup page opens on its own.</span></li>
+      <li><span>Pick your network and type its password. The board joins it and remembers it.</span></li>
+      <li><span>Open <code>http://esptorrent.local</code> (or scan the QR code in <b>Settings › Web page</b>) and paste a magnet link.</span></li>
+    </ol>
+  </section>
+
+  <nav class="links m">
+    <a href="__RELEASE_URL__">Release &amp; files</a>
+    <a href="https://github.com/waz4/ESPTorrent#readme">README</a>
+    <a href="https://github.com/waz4/ESPTorrent/releases">All releases</a>
+  </nav>
+</main>
+<script>
+"use strict";
+const btn = document.getElementById('install');
+for (const r of document.querySelectorAll('input[name=board]'))
+  r.addEventListener('change', () => { if (r.checked) btn.setAttribute('manifest', `manifest-${r.value}.json`); });
+// Hide a board whose manifest this release has no build for.
+for (const r of document.querySelectorAll('input[name=board]'))
+  fetch(`manifest-${r.value}.json`, {method: 'HEAD'}).then(res => { if (!res.ok) r.closest('label').remove(); }).catch(() => {});
+// The figure in Doto has digits and dots only.
+const ver = document.getElementById('ver');
+ver.textContent = ver.textContent.replace(/^v/, '');
+// The headline's bar graph, as on the board's home screen: a flash going in.
+const gr = document.getElementById('gr');
+gr.innerHTML = Array.from({length: 46}, (_, i) => `<i style="height:${Math.round(8 + 92 * Math.pow(i / 45, 1.6))}%"></i>`).join('');
+</script>
+</body>
+</html>

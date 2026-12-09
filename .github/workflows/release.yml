@@ -1,0 +1,128 @@
+# A release: on a version tag (v*), or by hand with the tag to release under.
+# Builds both boards, attaches their firmware to the GitHub Release (one merged
+# image per board, flashed at 0x0, and its four parts with their offsets), and
+# deploys the browser flasher (flasher/index.html, ESP Web Tools) to GitHub
+# Pages with that firmware beside it.
+#
+# Repository settings it needs: Settings > Pages > Source: GitHub Actions; the
+# github-pages environment's deployment rules allowing v* tags; the ARIA2_EMBEDDED_TOKEN secret
+# while aria2-embedded is private (see build.yml).
+name: Release
+on:
+  push:
+    tags: ['v*']
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: Tag to release under, e.g. v0.3.0 (made at the chosen commit if it does not exist yet)
+        required: true
+        type: string
+      prerelease:
+        description: Mark the release as a pre-release
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+concurrency:
+  group: release-${{ github.event.inputs.tag || github.ref_name }}
+  cancel-in-progress: false
+
+env:
+  TAG: ${{ github.event.inputs.tag || github.ref_name }}
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    strategy:
+      matrix:
+        include:
+          - {env: torrent, board: amoled18}
+          - {env: torrent_lcd349, board: lcd349}
+    steps:
+      - name: Check the tag
+        run: |
+          [[ "$TAG" =~ ^v[0-9A-Za-z._-]+$ ]] || { echo "::error::not a version tag: $TAG"; exit 1; }
+      - uses: actions/checkout@v4
+      - uses: actions/checkout@v4
+        with:
+          repository: waz4/aria2-embedded
+          path: aria2-embedded
+          token: ${{ secrets.ARIA2_EMBEDDED_TOKEN || github.token }}
+      - run: mv aria2-embedded ../aria2-embedded
+      - uses: actions/cache@v4
+        with:
+          path: ~/.platformio
+          key: pio-${{ hashFiles('platformio.ini') }}
+      - uses: actions/setup-python@v5
+        with: {python-version: '3.12'}
+      - run: pip install platformio
+      - run: pio run -e ${{ matrix.env }}
+      - name: Package the firmware
+        run: python tools/release/package.py --env ${{ matrix.env }} --board ${{ matrix.board }} --version "$TAG" --out dist
+      - uses: actions/upload-artifact@v4
+        with:
+          name: release-${{ matrix.board }}
+          path: dist/
+          if-no-files-found: error
+
+  release:
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: release-*
+          path: dist
+          merge-multiple: true
+      - name: Checksums
+        working-directory: dist
+        run: sha256sum esptorrent-*.bin esptorrent-*.zip | tee SHA256SUMS
+      - name: Create or update the release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          PRERELEASE: ${{ github.event.inputs.prerelease }}
+        run: |
+          files=(dist/esptorrent-*.bin dist/esptorrent-*.zip dist/SHA256SUMS)
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            gh release upload "$TAG" "${files[@]}" --clobber
+          else
+            flags=(--title "ESPTorrent $TAG" --generate-notes --target "$GITHUB_SHA")
+            [[ "$PRERELEASE" == true || "$TAG" == *-* ]] && flags+=(--prerelease)
+            gh release create "$TAG" "${files[@]}" "${flags[@]}"
+          fi
+
+  # The flasher always offers the newest full release: pre-releases don't replace it.
+  pages:
+    needs: [build, release]
+    if: ${{ !inputs.prerelease && !contains(github.event.inputs.tag || github.ref_name, '-') }}
+    runs-on: ubuntu-latest
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deploy.outputs.page_url }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: release-*
+          path: dist
+          merge-multiple: true
+      - uses: actions/setup-python@v5
+        with: {python-version: '3.12'}
+      - name: Build the flasher site
+        run: >-
+          python tools/release/site.py --dist dist --version "$TAG" --out _site
+          --release-url "${{ github.server_url }}/${{ github.repository }}/releases/tag/$TAG"
+      - uses: actions/configure-pages@v5
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: _site
+      - id: deploy
+        uses: actions/deploy-pages@v4
