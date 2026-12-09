@@ -13,6 +13,7 @@ L = [
  dict(gid='0'*16, name='Elephants Dream', state='error', total=800*MB, done=96*MB, uploaded=0, down=0, up=0, peers=0, files=1, picked=1, error=9, finished=0, ratio=1.0, choosing=False, checking=False, no_seed=False),
 ]
 LOCK = [False]
+TS = dict(on=False, state='off', ip='', name='esptorrent', key=False, peers=0, dropped_in=0, dropped_out=0, bound=0, refused=0, login='')
 SET = dict(down=3, up=1, night=False, seed=2, running=1)
 FILES = [dict(i=1, path='Sintel.2010.4K.mkv', len=int(3.6*GB), done=int(2.3*GB), sel=True)] + \
   [dict(i=2+k, path='Subtitles/sintel_%s.srt' % l, len=40*1024, done=40*1024 if k < 2 else 0, sel=k < 3) for k, l in enumerate(['en','pt','es','fr','de','it'])] + \
@@ -55,6 +56,15 @@ class H(http.server.BaseHTTPRequestHandler):
         if p == 'lock':
             if form['on'][0] == '0' and form.get('password', [''])[0] != 'test': return self.js(dict(error='The password is wrong.'), 403)
             LOCK[0] = form['on'][0] == '1'; return self.js({})
+        if p == 'tailnet':
+            if form:
+                if form.get('on', [''])[0] == '0': TS.update(on=False, state='off', ip='')
+                else:
+                    if form.get('password', [''])[0] != 'test': return self.js(dict(error='The password is wrong.'), 403)
+                    if 'key' in form: TS['key'] = True
+                    if 'name' in form: TS['name'] = form['name'][0]
+                    TS.update(on=True, state='connected', ip='100.101.102.103', peers=3)
+            return self.js(TS)
         if p == 'magnet':
             L.insert(0, dict(gid='%016x' % int(time.time()), name='New magnet', state='metadata', total=0, done=0, uploaded=0, down=0, up=0, peers=1, files=0, picked=0, error=0, finished=0, ratio=1.0, choosing=False, checking=False, no_seed=False)); return self.js({})
         return self.js({})
