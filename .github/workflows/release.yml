@@ -4,6 +4,10 @@
 # deploys the browser flasher (flasher/index.html, ESP Web Tools) to GitHub
 # Pages with that firmware beside it.
 #
+# On a pull request that touches the release tooling it does the same, as
+# v0.0.0-pr<N>, up to the flasher site (kept as a run artifact), but creates no
+# tag or release and deploys nothing.
+#
 # Repository settings it needs: Settings > Pages > Source: GitHub Actions; the
 # github-pages environment's deployment rules allowing v* tags; the ARIA2_EMBEDDED_TOKEN secret
 # while aria2-embedded is private (see build.yml).
@@ -11,6 +15,12 @@ name: Release
 on:
   push:
     tags: ['v*']
+  pull_request:
+    paths:
+      - .github/workflows/release.yml
+      - tools/release/**
+      - flasher/**
+      - platformio.ini
   workflow_dispatch:
     inputs:
       tag:
@@ -26,11 +36,11 @@ permissions:
   contents: read
 
 concurrency:
-  group: release-${{ github.event.inputs.tag || github.ref_name }}
-  cancel-in-progress: false
+  group: release-${{ github.event.inputs.tag || github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 env:
-  TAG: ${{ github.event.inputs.tag || github.ref_name }}
+  TAG: ${{ github.event.inputs.tag || (github.event_name == 'pull_request' && format('v0.0.0-pr{0}', github.event.pull_request.number)) || github.ref_name }}
 
 jobs:
   build:
@@ -69,6 +79,7 @@ jobs:
 
   release:
     needs: build
+    if: github.event_name != 'pull_request'
     runs-on: ubuntu-latest
     permissions:
       contents: write
@@ -96,17 +107,9 @@ jobs:
             gh release create "$TAG" "${files[@]}" "${flags[@]}"
           fi
 
-  # The flasher always offers the newest full release: pre-releases don't replace it.
-  pages:
-    needs: [build, release]
-    if: ${{ !inputs.prerelease && !contains(github.event.inputs.tag || github.ref_name, '-') }}
+  site:
+    needs: build
     runs-on: ubuntu-latest
-    permissions:
-      pages: write
-      id-token: write
-    environment:
-      name: github-pages
-      url: ${{ steps.deploy.outputs.page_url }}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/download-artifact@v4
@@ -120,9 +123,22 @@ jobs:
         run: >-
           python tools/release/site.py --dist dist --version "$TAG" --out _site
           --release-url "${{ github.server_url }}/${{ github.repository }}/releases/tag/$TAG"
-      - uses: actions/configure-pages@v5
       - uses: actions/upload-pages-artifact@v3
         with:
           path: _site
+
+  # The flasher always offers the newest full release: pre-releases don't replace it.
+  pages:
+    needs: [site, release]
+    if: ${{ github.event_name != 'pull_request' && !inputs.prerelease && !contains(github.event.inputs.tag || github.ref_name, '-') }}
+    runs-on: ubuntu-latest
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deploy.outputs.page_url }}
+    steps:
+      - uses: actions/configure-pages@v5
       - id: deploy
         uses: actions/deploy-pages@v4
