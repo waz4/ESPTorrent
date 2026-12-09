@@ -801,7 +801,16 @@ function buildSettings() {
       <div class="gap"></div><button class="btn wide">Change password</button>
       <p class="note">Signs out every other phone and computer.</p></form>
     <div class="set" id="lk"></div>
+    <form class="set" id="tf" autocomplete="off"><div id="ts"></div>
+      <input id="tk" type="password" autocomplete="off" placeholder="Auth key, tskey-auth-..." aria-label="Tailscale auth key">
+      <div class="gap"></div>
+      <input id="tn" type="text" autocomplete="off" placeholder="Name on the tailnet" aria-label="Name on the tailnet" maxlength="40">
+      <div class="gap"></div>
+      <input id="tp" type="password" autocomplete="current-password" placeholder="Password, to change this" aria-label="Password">
+      <div class="gap"></div><button class="btn wide" id="tsave">Save and turn on</button>
+      <p class="note">Reach this page from anywhere on your tailnet, at the board's 100.x address. Only this page goes over Tailscale: torrents keep to the Wi-Fi. Without a key, the board shows a login link here.</p></form>
     <div class="set"><button class="btn wide" id="lo" style="color:var(--sub)">Sign out</button></div>`);
+  tsInit();
   $('#pf').onsubmit = async e => {
     e.preventDefault();
     const m = $('#pm'), b = e.target.querySelector('button'); b.disabled = true;
@@ -847,11 +856,54 @@ function updLock() {
     catch (x) { $('#um').innerHTML = `<div class="msg err">${esc(x.message)}</div>`; b.disabled = false; }
   };
 }
+// Tailscale (src/tailnet.h): status at the top, the key, name and password below.
+let T = null, tsAt = 0;
+const TS = {off: 'Off', waiting: 'Waiting for Wi-Fi', connecting: 'Connecting', login: 'Needs a login', connected: 'Connected',
+            key_rejected: 'Key refused', error: 'Error'};
+function tsInit() {
+  T = null; tsAt = 0;
+  const f = $('#tf');
+  f.onsubmit = async e => {
+    e.preventDefault();
+    const form = {on: 1, password: $('#tp').value};
+    if ($('#tk').value) form.key = $('#tk').value.trim();
+    if ($('#tn').value && (!T || $('#tn').value !== T.name)) form.name = $('#tn').value.trim().toLowerCase();
+    const b = $('#tsave'); b.disabled = true;
+    try { T = await api('tailnet', form); $('#tk').value = $('#tp').value = ''; updTs(); toast('Tailscale on'); }
+    catch (x) { toast(x.message, true); }
+    b.disabled = false;
+  };
+  loadTs();
+}
+async function loadTs() {
+  tsAt = Date.now();
+  try { T = await api('tailnet'); updTs(); } catch (e) {}
+}
+function updTs() {
+  const el = $('#ts');
+  if (!el || !T) return;
+  if (!$('#tn').value) $('#tn').value = T.name;
+  $('#tsave').textContent = T.on ? 'Save' : 'Save and turn on';
+  const link = T.ip ? `http://${T.ip}/` : '';
+  const ok = T.state === 'connected', bad = T.state === 'key_rejected' || T.state === 'error';
+  if (!put(el, `<div class="hd"><span class="m">Tailscale</span><span class="mb${ok ? ' acc' : bad ? ' warn' : ''}">${esc(TS[T.state] || T.state)}</span></div>
+    ${ok ? `<p class="m" style="margin:0 0 6px"><a href="${esc(link)}" style="color:var(--acc)">${esc(link)}</a></p>
+      <p class="note" style="margin:0 0 14px">${esc(T.name)} · ${T.peers} other device${T.peers === 1 ? '' : 's'} on the tailnet</p>` : ''}
+    ${T.state === 'login' && T.login ? `<div class="msg">Open <a href="${esc(T.login)}" target="_blank" rel="noopener" style="text-decoration:underline">this login link</a> to add the board to your tailnet. Only you should see it.</div>` : ''}
+    ${T.state === 'key_rejected' ? `<div class="msg err">The auth key was refused (used up, expired or revoked). Make a new one in the Tailscale admin console.</div>` : ''}
+    ${T.on ? `<button type="button" class="btn wide" id="toff">Turn off</button><div class="gap"></div>` : ''}
+    <p class="note" style="margin:0 0 12px">${T.key ? 'An auth key is saved on the board. Type a new one to join with it, as a new device.' : 'No auth key saved.'}</p>`)) return;
+  const off = $('#toff');
+  if (off) off.onclick = async () => {
+    try { T = await api('tailnet', {on: 0}); updTs(); toast('Tailscale off'); } catch (e) { toast(e.message, true); }
+  };
+}
 function pills(key, labels) {
   return `<div class="pills">${labels.map((l, i) => `<button class="pill ${S.settings[key] === i ? 'on' : ''}" data-k="${key}" data-v="${i}">${l.replace('/s', '')}</button>`).join('')}</div>`;
 }
 function updSettings() {
   updLock();
+  if (Date.now() - tsAt > 3000) loadTs();
   const v = S.settings, ss = $('#ss');
   const used = S.sd_total - S.sd_free, dl = Math.min(S.list.reduce((s, t) => s + t.done, 0), used);
   const [n, u] = figBytes(used);

@@ -1,0 +1,40 @@
+{
+  "name": "microlink",
+  "version": "2.3.0",
+  "description": "MicroLink: an unofficial Tailscale-compatible client for the ESP32 (control protocol, WireGuard on lwIP, DISCO/STUN, DERP). Fetched at a pinned commit by fetch.py.",
+  "license": "MIT AND BSD-3-Clause",
+  "frameworks": ["arduino", "espidf"],
+  "platforms": ["espressif32"],
+  "build": {
+    "srcDir": ".",
+    "includeDir": "upstream/components/microlink/include",
+    "srcFilter": [
+      "-<*>",
+      "+<upstream/components/microlink/src/*.c>",
+      "-<upstream/components/microlink/src/ml_cellular.c>",
+      "-<upstream/components/microlink/src/ml_at_socket.c>",
+      "-<upstream/components/microlink/src/ml_net_switch.c>",
+      "-<upstream/components/microlink/src/ml_config_httpd.c>",
+      "+<upstream/components/microlink/components/wireguard_lwip/src/wireguard.c>",
+      "+<upstream/components/microlink/components/wireguard_lwip/src/wireguardif.c>",
+      "+<upstream/components/microlink/components/wireguard_lwip/src/wireguard-filter.c>",
+      "+<upstream/components/microlink/components/wireguard_lwip/src/crypto.c>",
+      "+<upstream/components/microlink/components/wireguard_lwip/src/wireguard-platform-esp32.c>",
+      "+<upstream/components/microlink/components/wireguard_lwip/src/crypto/refc/*.c>"
+    ],
+    "flags": [
+      "-O2",
+      "-include ml_kconfig.h",
+      "-I.",
+      "-Iupstream/components/microlink/src",
+      "-Iupstream/components/microlink/components/wireguard_lwip/src",
+      "-Iupstream/components/microlink/components/wireguard_lwip/src/crypto/refc",
+      "-DWIREGUARD_CRYPTO_REFC=1",
+      "-Wno-stringop-overread",
+      "-Wno-unused-variable",
+      "-Wno-unused-function"
+    ],
+    "libArchive": true,
+    "extraScript": "fetch.py"
+  }
+}

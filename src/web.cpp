@@ -25,6 +25,7 @@
 #include "net.h"
 #include "settings.h"
 #include "setup_page.h"
+#include "tailnet.h"
 #include "ui/ui.h"
 
 // ESP-IDF's HTTP server, not Arduino's WebServer: aria2's source folder has its
@@ -852,6 +853,32 @@ static esp_err_t api_login(httpd_req_t *r, const std::string &form) {
   return send_json(r, "{}");
 }
 
+// Tailscale (tailnet.h). Turning it off takes nothing more; turning it on,
+// a new auth key or name, or forgetting the node take the password again:
+// they decide whose tailnet can reach the board.
+static esp_err_t api_tailnet(httpd_req_t *r, const std::string &form) {
+  const int on = field_int(form, "on", -1);
+  std::string key, name, pw;
+  const bool has_key = field(form, "key", key), has_name = field(form, "name", name);
+  const bool forget = field_int(form, "forget", 0) == 1;
+  if (on == 1 || has_key || has_name || forget) {
+    field(form, "password", pw);
+    switch (auth::check(pw)) {
+      case auth::Result::Ok: break;
+      case auth::Result::Locked: return fail(r, "429 Too Many Requests", "Too many wrong passwords. Try again later.");
+      default: return fail(r, "403 Forbidden", "The password is wrong.");
+    }
+  }
+  if (has_key && !key.empty() && (key.size() > 200 || key.rfind("tskey-", 0) != 0))
+    return fail(r, "400 Bad Request", "That isn't a Tailscale auth key (tskey-...).");
+  if (has_name && (name.empty() || name.size() > 40 || name.find_first_not_of("abcdefghijklmnopqrstuvwxyz0123456789-") != std::string::npos))
+    return fail(r, "400 Bad Request", "Use lowercase letters, digits and '-' for the name.");
+  tailnet::configure(on, has_key ? &key : nullptr, has_name ? &name : nullptr, forget);
+  std::string o;
+  tailnet::status_json(o);
+  return send_json(r, o);
+}
+
 // ---- The Wi-Fi setup page, on the hotspot ---------------------------------------
 // Only this answers there: the hotspot's password is on the screen, and the
 // page there is for picking a network, nothing else. Any other address gets the
@@ -912,6 +939,11 @@ static esp_err_t on_api(httpd_req_t *r) {
   if (path == "/api/browse" && !post) return api_browse(r, query);
   if (path == "/api/dl" && !post) return api_download(r, query);
   if (path == "/api/zip" && !post) return api_zip(r, query);
+  if (path == "/api/tailnet" && !post) {
+    std::string o;
+    tailnet::status_json(o);
+    return send_json(r, o);
+  }
   if (!post) return fail(r, "404 Not Found", "No such thing.");
   if (path == "/api/act") return api_act(r, form);
   if (path == "/api/select") return api_select(r, form);
@@ -920,6 +952,7 @@ static esp_err_t on_api(httpd_req_t *r) {
   if (path == "/api/settings") return api_settings(r, form);
   if (path == "/api/password") return api_password(r, form, sid);
   if (path == "/api/lock") return api_lock(r, form);
+  if (path == "/api/tailnet") return api_tailnet(r, form);
   if (path == "/api/logout") {
     auth::end_session(sid);
     set_cookie(r, "");
