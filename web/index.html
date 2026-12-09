@@ -49,7 +49,6 @@ svg.i.s{width:16px;height:16px}svg.i.l{width:30px;height:30px}
 #hero .rest{display:flex;gap:26px;padding-bottom:60px}
 #gr{position:absolute;left:0;right:0;bottom:0;height:44px;display:flex;align-items:flex-end;gap:2px}
 #gr i{flex:1;background:var(--acc);min-height:2px}
-#omni{display:none}
 #nav{display:flex;align-items:stretch;height:46px;border-bottom:1px solid var(--hair);padding:0 var(--gut);gap:20px;overflow-x:auto;scrollbar-width:none}
 #nav::-webkit-scrollbar{display:none}
 #nav button,#nav a{flex:none;display:flex;align-items:center;gap:6px;color:var(--dim);border-bottom:2px solid transparent;margin-bottom:-1px}
@@ -199,11 +198,6 @@ dialog .btn{width:100%;margin-top:8px}
   #hero .rest{padding:28px 0 0;gap:44px}
   #hero .rest .v{display:block;font:600 26px/1 Inter,system-ui,sans-serif;margin-top:10px;letter-spacing:0;text-transform:none}
   #gr{position:absolute!important;height:112px;gap:3px;opacity:.22}
-  #omni{display:flex;margin:22px 0 0 auto;width:min(440px,36vw);height:52px;border:1px solid var(--line);border-radius:4px;background:#000;align-items:center}
-  #omni input{flex:1;border:0;background:none;padding:0 14px;font:500 12.5px var(--mono);letter-spacing:.04em;min-width:0}
-  #omni input::placeholder{color:var(--sub);text-transform:uppercase}
-  #omni:focus-within{border-color:var(--acc)}
-  #omni kbd{font:500 12px var(--mono);border:1px solid var(--line);border-radius:3px;padding:3px 7px;margin-right:12px;color:var(--sub)}
   #nav{grid-column:1;gap:26px;height:50px}
   #nav .wide{display:flex}
   #listpane{grid-column:1;padding-bottom:40px}
@@ -420,7 +414,6 @@ function buildShell() {
   $('#app').outerHTML = `<header id="hero">
       <div><div class="m acc">↓ Down</div><div class="fig"><span class="n" id="hn">0</span><span class="mb sub" id="hu">KB/S</span></div></div>
       <div class="rest"><span class="m upc" id="hup"></span><span class="m sub" id="hfree"></span></div>
-      <form id="omni"><input id="om" placeholder="Paste a magnet link" aria-label="Magnet link" spellcheck="false" autocomplete="off"><kbd>↵</kbd></form>
       <div id="gr" aria-hidden="true"></div>
     </header>
     <nav id="nav" aria-label="Filter"></nav>
@@ -429,7 +422,6 @@ function buildShell() {
     <a id="fab" href="#/add" aria-label="Add torrent">${ic('plus')}</a>
     <nav id="tabbar"><a class="mb" data-v="list" href="#/">Torrents</a><a class="mb" data-v="files" href="#/files">Files</a><a class="mb" data-v="settings" href="#/settings">Settings</a></nav>
     <div id="app" class="hidden"></div>`;
-  $('#omni').onsubmit = e => { e.preventDefault(); const v = $('#om').value.trim(); if (v) addMagnet(v).then(ok => { if (ok) $('#om').value = ''; }); };
 }
 function update() {
   if (!S || !shell) return;
@@ -736,7 +728,7 @@ function findDir(n, path) {
 }
 
 // ---- Adding ----
-// From the Add panel, the box in the headline, a paste anywhere, or a file dropped anywhere.
+// From the Add panel, a paste anywhere, or a file dropped anywhere.
 const added = () => { known = new Set(S ? S.list.map(t => t.gid) : []); toast('Added. Waiting for the board'); poll(); };
 async function addMagnet(uri) {
   if (!/^magnet:\?/i.test(uri)) { toast('That is not a magnet link', true); return false; }
@@ -791,6 +783,7 @@ const DOWN = ['1 MB/s', '3 MB/s', '5 MB/s', 'None'], UP = ['100 KB/s', '500 KB/s
 const SEED = ['Off', '0.5', '1.0', '2.0'], RUN = ['1', '2', '3', '4'];
 function buildSettings() {
   side('Settings', '#/', `<div id="ss"></div>
+    <div class="set" id="aa"></div>
     <form class="set" id="pf" autocomplete="on">
       <div class="hd"><span class="m">Password</span></div>
       <input type="text" name="username" value="esptorrent" autocomplete="username" class="hidden" aria-hidden="true">
@@ -814,6 +807,7 @@ function buildSettings() {
     b.disabled = false;
   };
   $('#lo').onclick = async () => { try { await api('logout', {}); } catch (e) {} signedOut(); };
+  AA = null; loadAuto();
 }
 // Lockdown: the board's screen and keys do nothing until it is unlocked here, with the password typed again.
 function updLock() {
@@ -869,6 +863,7 @@ function pills(key, labels) {
 function updSettings() {
   updLock();
   updShare();
+  if (Date.now() - aaAt > 5000) loadAuto(true);
   const v = S.settings, ss = $('#ss');
   const used = S.sd_total - S.sd_free, dl = Math.min(S.list.reduce((s, t) => s + t.done, 0), used);
   const [n, u] = figBytes(used);
@@ -892,6 +887,76 @@ function updSettings() {
     S.settings[k] = k === 'night' ? !!val : val; updSettings();
     try { await api('settings', {[k]: val}); } catch (e) { toast(e.message, true); poll(); }
   });
+}
+
+// ---- Auto-add: the watch folder and RSS feeds ----
+const EVERY = ['5 min', '15 min', '1 h', '6 h'];
+let AA = null, aaAt = 0;
+// fresh: only the notes and the log change, so typing in a feed's fields is not undone.
+async function loadAuto(fresh) {
+  aaAt = Date.now();
+  try { const a = await api('autoadd'); if (fresh && AA) { AA = a; updAuto(); } else { AA = a; drawAuto(); } } catch (e) {}
+}
+async function setAuto(form, ok) {
+  try { AA = await api('autoadd', form); drawAuto(); if (ok) toast(ok); } catch (e) { toast(e.message, true); }
+}
+const tog = (k, on, title, sub) => `<button class="togrow" data-a="${k}"><span><b>${title}</b><span class="m sub">${sub}</span></span>
+  <span class="tog ${on ? 'on' : ''}" role="switch" aria-checked="${on}"></span></button>`;
+function feedRow(f, i) {
+  return `<div class="feed" style="padding:14px 0;border-top:1px solid var(--hair)">
+    <input type="text" class="fu" placeholder="https://… feed address" aria-label="Feed address" value="${esc(f.url)}" spellcheck="false" autocapitalize="off">
+    <div style="display:grid;grid-template-columns:1fr 1fr;gap:6px;margin-top:6px">
+      <input type="text" class="fi" placeholder="Include: dune|show*1080p" aria-label="Include" value="${esc(f.inc)}" spellcheck="false" autocapitalize="off">
+      <input type="text" class="fx" placeholder="Exclude: 720p|cam" aria-label="Exclude" value="${esc(f.exc)}" spellcheck="false" autocapitalize="off"></div>
+    <div style="display:flex;align-items:center;gap:8px;margin-top:8px"><span class="m sub" style="flex:1;text-transform:none" id="fn${i}">${esc(f.note || '')}</span>
+      <button class="btn small bad" data-rm>Remove</button></div></div>`;
+}
+function drawAuto() {
+  const el = $('#aa');
+  if (!el || !AA) return;
+  const a = AA;
+  el.innerHTML = `<div class="hd"><span class="m">Auto-add</span><span class="mb">${a.watch || a.rss ? 'On' : 'Off'}</span></div>
+    ${tog('watch', a.watch, 'Watch folder', `.torrent, .magnet and .txt files put in /${esc(a.dir)} on the card`)}
+    ${a.watch ? `<form id="adf" style="display:flex;gap:6px;margin-top:12px"><input type="text" id="adir" value="${esc(a.dir)}" aria-label="Folder" maxlength="32" spellcheck="false" autocapitalize="off">
+      <button class="btn">Save</button></form>
+      <p class="note">Added files are renamed .added, ones that could not be added .bad.</p>` : ''}
+    <div class="gap"></div><div class="gap"></div>
+    ${tog('rss', a.rss, 'RSS feeds', `New items with a magnet link or .torrent, read every ${EVERY[a.every]}`)}
+    ${a.rss ? `<div class="pills" style="margin-top:12px">${EVERY.map((l, i) => `<button class="pill ${a.every === i ? 'on' : ''}" data-e="${i}">${l}</button>`).join('')}</div>
+      <div id="afl" style="margin-top:14px">${a.feeds.map(feedRow).join('')}</div>
+      <div class="acts">${a.feeds.length < 8 ? `<button class="btn" id="afa">Add a feed</button>` : ''}<button class="btn pri" id="afs">Save feeds</button></div>
+      <p class="note">Filters match the title: words split by |, * for anything. Up to 5 new items a feed each time.</p>` : ''}
+    ${a.watch || a.rss ? `<div class="acts"><button class="btn wide" id="anow">Check now</button></div>` : ''}
+    <div id="alog" class="m sub" style="margin-top:14px;text-transform:none;white-space:pre-wrap"></div>`;
+  updAuto();
+  el.querySelectorAll('[data-a]').forEach(b => b.onclick = () => setAuto({[b.dataset.a]: a[b.dataset.a] ? 0 : 1}));
+  el.querySelectorAll('[data-e]').forEach(b => b.onclick = () => setAuto({every: b.dataset.e}));
+  const df = $('#adf');
+  if (df) df.onsubmit = e => { e.preventDefault(); setAuto({dir: $('#adir').value.trim()}, 'Folder saved'); };
+  const rm = () => el.querySelectorAll('[data-rm]').forEach(b => b.onclick = () => b.closest('.feed').remove());
+  rm();
+  const fa = $('#afa');
+  if (fa) fa.onclick = () => {
+    const l = $('#afl');
+    if (l.children.length >= 8) return;
+    l.insertAdjacentHTML('beforeend', feedRow({url: '', inc: '', exc: ''}, 'new'));
+    rm(); l.lastElementChild.querySelector('.fu').focus();
+  };
+  const fs = $('#afs');
+  if (fs) fs.onclick = () => {
+    const clean = s => s.replace(/[\t\r\n]/g, ' ').trim();
+    const feeds = [...el.querySelectorAll('.feed')].map(f => [f.querySelector('.fu'), f.querySelector('.fi'), f.querySelector('.fx')].map(i => clean(i.value)))
+      .filter(f => f[0]).map(f => f.join('\t')).join('\n');
+    setAuto({feeds, now: 1}, 'Feeds saved');
+  };
+  const nw = $('#anow');
+  if (nw) nw.onclick = () => setAuto({now: 1}, 'Checking');
+}
+function updAuto() {
+  if (!AA || !$('#aa')) return;
+  AA.feeds.forEach((f, i) => { const n = $('#fn' + i); if (n) n.textContent = f.note || ''; });
+  const l = $('#alog');
+  if (l) l.textContent = (AA.busy ? 'Checking…\n' : '') + AA.log.slice().reverse().join('\n');
 }
 
 // ---- Files on the card ----

@@ -5,6 +5,7 @@
 
 #include <vector>
 
+#include "../autoadd.h"
 #include "../net.h"
 #include "../power.h"
 #include "../web.h"
@@ -347,6 +348,7 @@ static bool waiting_here() {
 
 static void handle(const engine::Note &n) {
   using engine::Event;
+  if (autoadd::claim(n)) return;  // added by the watch folder or a feed: no picker, no screen change
   switch (n.event) {
     case Event::Added:
       // Added here (SD card) or from the phone: on to the file list, or the wait for it.
