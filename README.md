@@ -40,7 +40,7 @@ and hands the finished files back to you over Wi-Fi.
 - **Big files**: up to 4 GiB − 1 on FAT32 and **no limit on exFAT**. aria2's disk writer talks to FatFs directly with 64-bit offsets, past ESP-IDF's 32-bit `off_t`.
 - **Survives restarts and power cuts**: the torrent list, aria2's session and `.aria2` progress files are saved; unfinished torrents come back at the same progress.
 - **Battery aware** (AXP2101): level in the header, clean power-off at low battery with the engine saved first.
-- **Wi-Fi setup hotspot**: with no network configured the board opens `ESPTorrent-XXXX` and a setup page; no reflashing to change networks.
+- **Wi-Fi setup hotspot**: **Set up Wi-Fi** on the board opens `ESPTorrent-XXXX` and a setup page; no reflashing to change networks.
 - **Auto-add**: a watch folder on the card, and RSS/Atom feeds with include/exclude filters ([below](#auto-add-watch-folder-and-rss)).
 
 ## Screenshots
@@ -108,9 +108,10 @@ If no port shows up, hold **BOOT** while plugging the board in.
 
 After flashing, set up Wi-Fi from the board itself (release builds have no `secrets.h`):
 
-1. Put in a microSD card and reset the board.
-2. With no Wi-Fi saved, the screen shows a hotspot, `ESPTorrent-XXXX`, and its password. Join it from your phone; the setup page opens on its own.
-3. Pick your network and type its password. Then open `http://esptorrent.local` as in [First run](#first-run).
+1. Put in a microSD card and reset the board. It starts on the home screen, not on any network yet.
+2. Tap **+** › **Set up Wi-Fi** (or **Settings › Web page › Set up Wi-Fi**). The board opens its own network, `ESPTorrent-XXXX`, and shows a QR code to join it and its password.
+3. Join it from your phone; the setup page opens on its own (or go to `http://192.168.4.1`). Pick your network and type its password: the board saves it and closes its own network.
+4. Open **Settings › Web page** for the address, QR code and the web page's password (a new one after a clean flash), as in [First run](#first-run).
 
 Each release also has the firmware as files: `esptorrent-<board>-<version>.bin`, one image to write at `0x0`
 (`esptool --chip esp32s3 write-flash 0x0 esptorrent-amoled18-v….bin`), and a `-parts.zip` with the bootloader,
