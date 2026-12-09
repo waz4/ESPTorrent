@@ -49,7 +49,6 @@ svg.i.s{width:16px;height:16px}svg.i.l{width:30px;height:30px}
 #hero .rest{display:flex;gap:26px;padding-bottom:60px}
 #gr{position:absolute;left:0;right:0;bottom:0;height:44px;display:flex;align-items:flex-end;gap:2px}
 #gr i{flex:1;background:var(--acc);min-height:2px}
-#omni{display:none}
 #nav{display:flex;align-items:stretch;height:46px;border-bottom:1px solid var(--hair);padding:0 var(--gut);gap:20px;overflow-x:auto;scrollbar-width:none}
 #nav::-webkit-scrollbar{display:none}
 #nav button,#nav a{flex:none;display:flex;align-items:center;gap:6px;color:var(--dim);border-bottom:2px solid transparent;margin-bottom:-1px}
@@ -199,11 +198,6 @@ dialog .btn{width:100%;margin-top:8px}
   #hero .rest{padding:28px 0 0;gap:44px}
   #hero .rest .v{display:block;font:600 26px/1 Inter,system-ui,sans-serif;margin-top:10px;letter-spacing:0;text-transform:none}
   #gr{position:absolute!important;height:112px;gap:3px;opacity:.22}
-  #omni{display:flex;margin:22px 0 0 auto;width:min(440px,36vw);height:52px;border:1px solid var(--line);border-radius:4px;background:#000;align-items:center}
-  #omni input{flex:1;border:0;background:none;padding:0 14px;font:500 12.5px var(--mono);letter-spacing:.04em;min-width:0}
-  #omni input::placeholder{color:var(--sub);text-transform:uppercase}
-  #omni:focus-within{border-color:var(--acc)}
-  #omni kbd{font:500 12px var(--mono);border:1px solid var(--line);border-radius:3px;padding:3px 7px;margin-right:12px;color:var(--sub)}
   #nav{grid-column:1;gap:26px;height:50px}
   #nav .wide{display:flex}
   #listpane{grid-column:1;padding-bottom:40px}
@@ -420,7 +414,6 @@ function buildShell() {
   $('#app').outerHTML = `<header id="hero">
       <div><div class="m acc">↓ Down</div><div class="fig"><span class="n" id="hn">0</span><span class="mb sub" id="hu">KB/S</span></div></div>
       <div class="rest"><span class="m upc" id="hup"></span><span class="m sub" id="hfree"></span></div>
-      <form id="omni"><input id="om" placeholder="Paste a magnet link" aria-label="Magnet link" spellcheck="false" autocomplete="off"><kbd>↵</kbd></form>
       <div id="gr" aria-hidden="true"></div>
     </header>
     <nav id="nav" aria-label="Filter"></nav>
@@ -429,7 +422,6 @@ function buildShell() {
     <a id="fab" href="#/add" aria-label="Add torrent">${ic('plus')}</a>
     <nav id="tabbar"><a class="mb" data-v="list" href="#/">Torrents</a><a class="mb" data-v="files" href="#/files">Files</a><a class="mb" data-v="settings" href="#/settings">Settings</a></nav>
     <div id="app" class="hidden"></div>`;
-  $('#omni').onsubmit = e => { e.preventDefault(); const v = $('#om').value.trim(); if (v) addMagnet(v).then(ok => { if (ok) $('#om').value = ''; }); };
 }
 function update() {
   if (!S || !shell) return;
@@ -736,7 +728,7 @@ function findDir(n, path) {
 }
 
 // ---- Adding ----
-// From the Add panel, the box in the headline, a paste anywhere, or a file dropped anywhere.
+// From the Add panel, a paste anywhere, or a file dropped anywhere.
 const added = () => { known = new Set(S ? S.list.map(t => t.gid) : []); toast('Added. Waiting for the board'); poll(); };
 async function addMagnet(uri) {
   if (!/^magnet:\?/i.test(uri)) { toast('That is not a magnet link', true); return false; }
