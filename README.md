@@ -41,6 +41,7 @@ and hands the finished files back to you over Wi-Fi.
 - **Survives restarts and power cuts**: the torrent list, aria2's session and `.aria2` progress files are saved; unfinished torrents come back at the same progress.
 - **Battery aware** (AXP2101): level in the header, clean power-off at low battery with the engine saved first.
 - **Wi-Fi setup hotspot**: with no network configured the board opens `ESPTorrent-XXXX` and a setup page; no reflashing to change networks.
+- **Auto-add**: a watch folder on the card, and RSS/Atom feeds with include/exclude filters ([below](#auto-add-watch-folder-and-rss)).
 
 ## Screenshots
 
@@ -163,12 +164,50 @@ pio run -t upload -t monitor
 
 Downloads go to `/downloads` on the card; `.torrent` files placed in `/torrents` show up under **Add › SD card**.
 
+## Auto-add: watch folder and RSS
+
+Both are off until turned on in the web page's **Settings › Auto-add**. What they add starts at once with
+every file (no file picker), and the board's screen is left alone.
+
+**Watch folder.** Every 20 s the board looks in `/watch` on the card (the name can be changed). Put in:
+
+- a `.torrent` file: it is copied to `/torrents` and added;
+- a `.magnet` or `.txt` file holding a magnet link: the link is added.
+
+Each file is then renamed `<name>.added`, or `<name>.bad` if it could not be added (not a torrent, no magnet
+link in it, already on the list). A file is only taken once its size has stayed the same between two looks,
+so one still being copied is left alone.
+
+**RSS feeds.** Up to 8 feeds, RSS 2.0 or Atom, over HTTP or HTTPS (checked against the usual root
+certificates), read every 5 min, 15 min, 1 h or 6 h. An item is added when it has a magnet link (in the
+link, the enclosure, torznab's `magneturl` or `magnetURI`) or a `.torrent` enclosure or link, which is
+downloaded to `/torrents` first. Each feed can have filters on the item's title, case-insensitive:
+
+| Filter | Matches |
+|---|---|
+| `bunny` | any title with "bunny" in it |
+| `dune\|foundation` | either word (`\|` separates alternatives) |
+| `show*1080p` | "show", then anything, then "1080p" (`?` is any one character) |
+
+An empty include takes everything; an empty exclude drops nothing. Items added are remembered on the card
+(`/.esptorrent/autoadd-seen.txt`, the last 1000), so each is added once. At most 5 come from one feed each
+time, so adding a feed with a long backlog brings it in over a few reads. The page shows how each feed's last
+read went and the last few things added; **Check now** reads everything at once.
+
+The feed is read as it arrives, one item at a time, and never held whole; TLS keeps its buffers in PSRAM,
+so the internal RAM stays for aria2. The reader and the filters have a test that runs on a computer:
+
+```bash
+c++ -std=c++17 -I src tools/test/feed_test.cpp src/feed.cpp -o /tmp/feed_test && /tmp/feed_test
+```
+
 ## Project layout
 
 ```
 platformio.ini      the three builds
 src/storage.*       mounts the SD card on this board's pins, starts the engine (aria2-embedded)
 src/web.*           HTTP API and the web page's server
+src/autoadd.*       the watch folder and RSS feeds; src/feed.* reads the feeds
 src/ui/             LVGL screens
 src/hal/            board drivers: display, touch, keys, RTC (AMOLED 1.8 and LCD 3.49)
 src/power*.cpp      battery, power-off, screen off, SD eject
