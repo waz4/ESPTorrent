@@ -352,7 +352,7 @@ static void watch_torrent(const std::string &path, const std::string &name, long
   const int r = add_and_wait(dest, false);
   if (r < 0) {
     ::remove(dest.c_str());
-    say("%s: could not add it (on the list already?)", name.c_str());
+    say("%s: could not add it (a broken .torrent, or on the list already)", name.c_str());
     mark(path, ".bad");
   } else {
     say("%s: added", name.c_str());
