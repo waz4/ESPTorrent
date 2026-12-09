@@ -137,6 +137,7 @@ static std::mutex mu;  // the settings below, shared with the web server's task
 static bool want_on = false;
 static std::string want_key, want_name;
 static bool restart = false, forget = false;
+static bool parked = false;  // stopped after the key was refused: no retries until a new key
 static char login[MICROLINK_AUTH_URL_MAX] = "";
 
 // The loop task's own.
@@ -244,13 +245,18 @@ void tick() {
     drop = forget;
     restart = false;
   }
-  if (ml && (!on || again || drop)) {
+  if (again || drop || !on) parked = false;
+  const bool refused_key = ml && st == State::KeyRejected;  // seen by the last poll
+  if (ml && (!on || again || drop || refused_key)) {
     busy = true;
     microlink_t *h = ml;
     ml = nullptr;
     ip_[0] = 0;
     peers = 0;
-    st = on ? State::Waiting : State::Off;
+    // A refused key stays refused: MicroLink would try it again every ~20 s, a TLS
+    // handshake each time. Stop, and say so, until a new key or a restart.
+    parked = refused_key && on && !again && !drop;
+    st = parked ? State::KeyRejected : on ? State::Waiting : State::Off;
     if (xTaskCreate(stop_task, "tailnet_stop", 4096, h, 3, nullptr) != pdPASS) {
       microlink_stop(h);
       microlink_destroy(h);
@@ -264,6 +270,7 @@ void tick() {
     forget = false;
     Serial.println("[tailnet] forgot the node's identity");
   }
+  if (!ml && parked) return;
   if (!ml) {
     st = !on ? State::Off : st == State::Error ? State::Error : State::Waiting;
     if (on && wifi_up && st != State::Error) start();
@@ -339,7 +346,8 @@ void configure(int on, const std::string *key, const std::string *name, bool dro
   if (on >= 0 && (on != 0) != want_on) {
     want_on = on != 0;
     prefs.putBool("on", want_on);
-    if (want_on) st = State::Waiting;
+    st = want_on ? State::Waiting : State::Off;
+    if (!want_on) login[0] = 0;
   }
   if (key && *key != want_key) {
     want_key = *key;
@@ -354,7 +362,10 @@ void configure(int on, const std::string *key, const std::string *name, bool dro
     restart = true;
   }
   if (drop) forget = true;
-  if (restart || forget) st = want_on ? State::Waiting : State::Off;
+  if (restart || forget) {
+    st = want_on ? State::Waiting : State::Off;
+    login[0] = 0;  // the old link is no good for the new node
+  }
 }
 
 // ---- Checking the routing rule, over USB ("N", "N<tailnet ip>") ----------------------

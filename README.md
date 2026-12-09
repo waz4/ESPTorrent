@@ -193,6 +193,10 @@ The key is kept on the board like the Wi-Fi password and is never shown or
 logged. Builds pick the Madrid relay (DERP region 19) as home until a direct
 path is found; another region is `-DTAILNET_DERP_REGION=<id>` in `platformio.ini`.
 
+While it is on it takes about 55 KB of the ESP32's internal RAM (its tasks'
+stacks and the TLS sessions), on top of ~190 KB of flash. A key Tailscale
+refuses is tried once: the page says so and the board waits for a new key.
+
 ## Project layout
 
 ```
