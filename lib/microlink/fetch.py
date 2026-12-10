@@ -30,3 +30,11 @@ if have != COMMIT:
     os.rename(tmp, up)
     with open(stamp, "w") as f:
         f.write(COMMIT + "\n")
+
+# Include paths into the fetched tree, given here as absolute paths: in
+# library.json they would be resolved before upstream/ exists on a fresh clone.
+env.Append(CPPPATH=[os.path.join(up, d) for d in (
+    "components/microlink/src",
+    "components/microlink/components/wireguard_lwip/src",
+    "components/microlink/components/wireguard_lwip/src/crypto/refc",
+)])
