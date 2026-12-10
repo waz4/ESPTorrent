@@ -250,7 +250,7 @@ src/power*.cpp      battery, power-off, screen off, SD eject
 web/index.html      the web page, embedded in the firmware
 tools/              font/icon generators, mock_board.py, screenshot.py
 design/             the screen designs (HTML mockups)
-docs/               measurements, dated benchmarks and test runs, SD card checklist, media
+docs/               measurements, dated benchmarks and test runs, known issues, SD card checklist, media
 tools/bench/        scripts that log and summarise a download for the benchmarks
 ```
 
@@ -281,6 +281,12 @@ It is not a seedbox. The ESP32's network stack, as built in the Arduino
 libraries, has 16 sockets and a small TCP window, so speed comes from the number
 of peers and tops out at a few hundred KB/s. It is for leaving a download
 running on a shelf, or on battery, without a computer on.
+
+## Known issues
+
+What's known to go wrong and isn't fixed yet, with workarounds and fix ideas, is
+tracked in [docs/known-issues.md](docs/known-issues.md). Add to it when you find
+something.
 
 ## Credits
 
