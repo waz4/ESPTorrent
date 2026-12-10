@@ -505,12 +505,24 @@ static void dav_headers(httpd_req_t *r) {
                                     : "OPTIONS, PROPFIND, GET, HEAD");
 }
 
+// A client that keeps the connection open but stops reading (macOS does, for a whole-file
+// fetch Finder started and dropped) would hold the sender here for good: two of them take
+// both sending tasks, and the next big GET, sent in line, the server itself. So give up
+// once nothing has gone out for this long.
+static constexpr uint32_t STALL_MS = 30 * 1000;
+
 static bool send_all(httpd_req_t *r, const char *p, size_t n) {
+  uint32_t moved = millis();
   while (n) {
     const int k = httpd_send(r, p, n);
-    if (k == HTTPD_SOCK_ERR_TIMEOUT) continue;
+    if (k == HTTPD_SOCK_ERR_TIMEOUT) {
+      if (millis() - moved < STALL_MS) continue;
+      Serial.printf("[dav] %s: the client stopped reading, giving up\n", r->uri);
+      return false;
+    }
     if (k <= 0) return false;
     p += k, n -= k;
+    moved = millis();
   }
   return true;
 }
