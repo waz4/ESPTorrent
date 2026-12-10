@@ -33,6 +33,7 @@ and hands the finished files back to you over Wi-Fi.
 | Filters: Ongoing, Done, Stopped, New | Password sign-in; scan a QR code on the board to sign a phone in |
 | Quick settings (swipe up): Wi-Fi, pause all, Night, Lock, brightness, speed limit | **Lockdown**: disable the touch screen, keys and power button until the password is typed again |
 | Standby clock that dims and shifts against burn-in | Works offline on your LAN, no cloud, no account |
+| | Optional **Tailscale**: the page from anywhere, torrents stay on the Wi-Fi |
 
 **Engine and storage**
 
@@ -145,6 +146,59 @@ pio run -t upload -t monitor
 
 Downloads go to `/downloads` on the card; `.torrent` files placed in `/torrents` show up under **Add › SD card**.
 
+## Reaching it from anywhere: Tailscale
+
+The board can join your [Tailscale](https://tailscale.com) tailnet, so its page
+is reachable from your phone or laptop wherever the board is plugged in, behind
+any router, with no port forwarding. It uses
+[MicroLink](https://github.com/CamM2325/microlink), an unofficial
+Tailscale-compatible client for the ESP32 (there is no official one), fetched
+at a pinned release when you build.
+
+**Only the page goes over the tailnet.** Torrents (peers, trackers, DHT) keep
+using the Wi-Fi: aria2's sockets are bound to the Wi-Fi interface, the tunnel is
+never the default route, and the tunnel only carries the web page (TCP port 80)
+and ping between the board and other `100.64.0.0/10` addresses. The page asks
+for the password over the tailnet too.
+
+Setting it up:
+
+1. In the [Tailscale admin console](https://login.tailscale.com/admin/settings/keys),
+   **Settings › Keys › Generate auth key**. Make it **reusable** (not
+   ephemeral), and give it a tag such as `tag:esptorrent` (define the tag in the
+   policy first, see below). A tagged device's key does not expire.
+2. On the board's page: **Settings › Tailscale**, paste the key, keep or change
+   the name (`esptorrent`), type the page's password, **Save and turn on**.
+   With no key, the page shows a login link instead: open it signed in to your
+   tailnet (then turn off key expiry for the board in the admin console).
+3. A few seconds later the page shows **Connected** and the board's address,
+   `http://100.x.y.z/`. It is also on the board's **Settings › Web page**
+   screen. Open it from any device on your tailnet. (MagicDNS names work too,
+   e.g. `http://esptorrent/`, if MagicDNS is on.)
+
+A policy that lets only you reach the board, and the board reach nothing
+(Access controls in the admin console):
+
+```jsonc
+{
+  "tagOwners": { "tag:esptorrent": ["autogroup:admin"] },
+  "grants": [
+    { "src": ["autogroup:admin"], "dst": ["tag:esptorrent"], "ip": ["tcp:80", "icmp:*"] }
+  ]
+}
+```
+
+The board enforces the policy it is sent as well. Turning Tailscale off on the
+page stops it at once; a new key makes the board join again as a new device.
+The key is kept on the board like the Wi-Fi password and is never shown or
+logged. Builds pick the Madrid relay (DERP region 19) as home until a direct
+path is found; another region is `-DTAILNET_DERP_REGION=<id>` in `platformio.ini`.
+
+While it is on it takes about 24 KB of the ESP32's internal RAM (one task's
+stack and the TLS sessions; its other three task stacks are in PSRAM), on top
+of ~190 KB of flash. A key Tailscale
+refuses is tried once: the page says so and the board waits for a new key.
+
 ## Auto-add: watch folder and RSS
 
 Both are off until turned on in the web page's **Settings › Auto-add**. What they add starts at once with
@@ -188,6 +242,7 @@ c++ -std=c++17 -I src tools/test/feed_test.cpp src/feed.cpp -o /tmp/feed_test &&
 platformio.ini      the three builds
 src/storage.*       mounts the SD card on this board's pins, starts the engine (aria2-embedded)
 src/web.*           HTTP API and the web page's server
+src/tailnet.*       Tailscale (MicroLink, lib/microlink) and the guard that keeps torrents off it
 src/autoadd.*       the watch folder and RSS feeds; src/feed.* reads the feeds
 src/ui/             LVGL screens
 src/hal/            board drivers: display, touch, keys, RTC (AMOLED 1.8 and LCD 3.49)
@@ -195,7 +250,7 @@ src/power*.cpp      battery, power-off, screen off, SD eject
 web/index.html      the web page, embedded in the firmware
 tools/              font/icon generators, mock_board.py, screenshot.py
 design/             the screen designs (HTML mockups)
-docs/               measurements, dated benchmarks and test runs, SD card checklist, media
+docs/               measurements, dated benchmarks and test runs, known issues, SD card checklist, media
 tools/bench/        scripts that log and summarise a download for the benchmarks
 ```
 
@@ -226,6 +281,12 @@ It is not a seedbox. The ESP32's network stack, as built in the Arduino
 libraries, has 16 sockets and a small TCP window, so speed comes from the number
 of peers and tops out at a few hundred KB/s. It is for leaving a download
 running on a shelf, or on battery, without a computer on.
+
+## Known issues
+
+What's known to go wrong and isn't fixed yet, with workarounds and fix ideas, is
+tracked in [docs/known-issues.md](docs/known-issues.md). Add to it when you find
+something.
 
 ## Credits
 

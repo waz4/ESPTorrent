@@ -6,19 +6,21 @@
 
 #include "../auth.h"
 #include "../net.h"
+#include "../tailnet.h"
 #include "../web.h"
 #include "ui.h"
 
 namespace tui {
 
 static bool online;
+static tailnet::State ts;
 
 static void to_settings(int) { show(Screen::Settings); }
 static void renew(int) {
   auth::generate();
   rebuild();
 }
-static bool update() { return web::connected() == online; }
+static bool update() { return web::connected() == online && tailnet::state() == ts; }
 
 // A ruled row with its value in capitals at the right.
 static void fact(lv_obj_t *l, int y, const char *label, const char *value, uint32_t value_col) {
@@ -30,6 +32,7 @@ static void fact(lv_obj_t *l, int y, const char *label, const char *value, uint3
 
 void web_screen(lv_obj_t *s) {
   online = web::connected();
+  ts = tailnet::state();
   on_update(update);
   header(s, "Web page", to_settings);
 
@@ -63,6 +66,16 @@ void web_screen(lv_obj_t *s) {
   const size_t n = strlen(url);
   if (n && url[n - 1] == '/') url[n - 1] = 0;  // 192.168.1.20, not 192.168.1.20/
   fact(l, y + 52, "Address", url[0] ? url + 7 : "-", col::SUB);
+  if (ts != tailnet::State::Off) {  // turned on from the web page
+    using tailnet::State;
+    const char *v = ts == State::Connected ? tailnet::ip()
+                    : ts == State::Login ? "Login on page"
+                    : ts == State::KeyRejected ? "Key refused"
+                    : ts == State::Error ? "Error"
+                    : ts == State::Waiting ? "Waiting" : "Connecting";
+    fact(l, y + 104, "Tailscale", v, ts == State::Connected ? col::SUB : col::WARN);
+    y += 52;
+  }
   hr(l, y + 104);
   button(l, PAD, y + 116, CW, 56, net::configured() ? "Change Wi-Fi" : "Set up Wi-Fi", &ticon_wifi_22, col::ACC,
          Style::Tint, go_wifi);
