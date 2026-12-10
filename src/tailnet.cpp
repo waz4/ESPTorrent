@@ -135,10 +135,13 @@ extern "C" int __wrap_lwip_socket(int domain, int type, int protocol) {
 // changed). ml_coord stays in internal RAM: it writes NVS (the node's keys, OTA).
 //
 // A task whose stack is in PSRAM must not touch flash: the cache is off while flash
-// is written, and with it the stack. ml_wg_mgr writes the peer cache to NVS
-// (ml_peer_nvs.c: nvs_set_blob, nvs_commit); those two calls are run on a borrowed
-// internal stack (-Wl,--wrap=nvs_set_blob,--wrap=nvs_commit). ml_net_io and
-// ml_derp_tx never touch flash. Anything missed would stop at ESP-IDF's assert
+// is read, written or erased, and with it the stack. MicroLink's tasks do: ml_wg_mgr
+// writes the peer cache to NVS (ml_peer_nvs.c), and WireGuard keeps its handshake
+// timestamp floor in NVS (wireguard-platform-esp32.c), from whichever task starts a
+// handshake. So every flash operation (esp_flash_read/write/erase_region and the
+// encrypted ones, which NVS, partitions and OTA all go through) made on a PSRAM stack
+// is run on a borrowed internal stack instead (-Wl,--wrap=esp_flash_*). Anything
+// that got past this would stop at ESP-IDF's assert
 // (esp_task_stack_is_sane_cache_disabled), not corrupt anything.
 //
 // The stacks come from xTaskCreatePinnedToCoreWithCaps, so they must go with
@@ -149,7 +152,7 @@ extern "C" int __wrap_lwip_socket(int domain, int type, int protocol) {
 #include <esp_memory_utils.h>
 #include <freertos/idf_additions.h>
 #include <freertos/semphr.h>
-#include <nvs.h>
+#include <esp_flash.h>
 
 namespace tailnet {
 
@@ -254,9 +257,10 @@ extern "C" void __wrap_vTaskDelete(TaskHandle_t task) {
   vTaskDeleteWithCaps(task);
 }
 
-// NVS from a task whose stack is in PSRAM: on a borrowed internal stack, made for the
-// call. Without the room for one, the write is refused (the peer cache is only a
-// cache: MicroLink writes it again with the next change).
+// Flash from a task whose stack is in PSRAM: on a borrowed internal stack, made for
+// the call. Without the room for one, the call fails with ESP_ERR_NO_MEM (NVS then
+// fails the write; MicroLink's peer cache and WireGuard's timestamp floor are written
+// again next time).
 namespace tailnet {
 static constexpr size_t FLASH_STACK = 4096;
 static SemaphoreHandle_t flash_mu, flash_stack_mu;  // ours; the one esp_execute_shared_stack_function takes
@@ -265,9 +269,7 @@ static void *flash_arg;
 static esp_err_t flash_result;
 static void flash_run() { flash_result = flash_job(flash_arg); }
 
-static bool stack_in_psram() {
-  return esp_ptr_external_ram(__builtin_frame_address(0));
-}
+static inline bool stack_in_psram() { return esp_ptr_external_ram(__builtin_frame_address(0)); }
 
 static esp_err_t on_internal_stack(esp_err_t (*job)(void *), void *arg) {
   if (!flash_mu) return ESP_ERR_INVALID_STATE;  // begin() makes them, before MicroLink starts
@@ -284,30 +286,48 @@ static esp_err_t on_internal_stack(esp_err_t (*job)(void *), void *arg) {
   xSemaphoreGive(flash_mu);
   return r;
 }
+
+struct FlashCall {
+  esp_flash_t *chip;
+  void *buf;
+  uint32_t addr, len;
+};
 }  // namespace tailnet
 
-extern "C" esp_err_t __real_nvs_set_blob(nvs_handle_t, const char *, const void *, size_t);
-extern "C" esp_err_t __wrap_nvs_set_blob(nvs_handle_t h, const char *key, const void *value, size_t len) {
-  if (!tailnet::stack_in_psram()) return __real_nvs_set_blob(h, key, value, len);
-  struct Args {
-    nvs_handle_t h;
-    const char *key;
-    const void *value;
-    size_t len;
-  } a = {h, key, value, len};
-  return tailnet::on_internal_stack(
-      [](void *p) {
-        Args *a = (Args *)p;
-        return __real_nvs_set_blob(a->h, a->key, a->value, a->len);
-      },
-      &a);
-}
+// Each: straight through on an internal stack; otherwise the same call, moved.
+#define TAILNET_FLASH_WRAP(name, params, call_args, job_args)                                  \
+  extern "C" esp_err_t __real_##name params;                                                   \
+  extern "C" esp_err_t __wrap_##name params {                                                  \
+    if (!tailnet::stack_in_psram()) return __real_##name call_args;                            \
+    tailnet::FlashCall c = job_args;                                                           \
+    return tailnet::on_internal_stack(                                                         \
+        [](void *p) {                                                                          \
+          tailnet::FlashCall *c = (tailnet::FlashCall *)p;                                     \
+          (void)c;                                                                             \
+          return TAILNET_FLASH_CALL_##name;                                                    \
+        },                                                                                     \
+        &c);                                                                                   \
+  }
 
-extern "C" esp_err_t __real_nvs_commit(nvs_handle_t);
-extern "C" esp_err_t __wrap_nvs_commit(nvs_handle_t h) {
-  if (!tailnet::stack_in_psram()) return __real_nvs_commit(h);
-  return tailnet::on_internal_stack([](void *p) { return __real_nvs_commit(*(nvs_handle_t *)p); }, &h);
-}
+#define TAILNET_FLASH_CALL_esp_flash_read __real_esp_flash_read(c->chip, c->buf, c->addr, c->len)
+TAILNET_FLASH_WRAP(esp_flash_read, (esp_flash_t * chip, void *buf, uint32_t addr, uint32_t len),
+                   (chip, buf, addr, len), (tailnet::FlashCall{chip, buf, addr, len}))
+#define TAILNET_FLASH_CALL_esp_flash_write __real_esp_flash_write(c->chip, c->buf, c->addr, c->len)
+TAILNET_FLASH_WRAP(esp_flash_write, (esp_flash_t * chip, const void *buf, uint32_t addr, uint32_t len),
+                   (chip, buf, addr, len), (tailnet::FlashCall{chip, (void *)buf, addr, len}))
+#define TAILNET_FLASH_CALL_esp_flash_erase_region __real_esp_flash_erase_region(c->chip, c->addr, c->len)
+TAILNET_FLASH_WRAP(esp_flash_erase_region, (esp_flash_t * chip, uint32_t addr, uint32_t len), (chip, addr, len),
+                   (tailnet::FlashCall{chip, nullptr, addr, len}))
+#define TAILNET_FLASH_CALL_esp_flash_erase_chip __real_esp_flash_erase_chip(c->chip)
+TAILNET_FLASH_WRAP(esp_flash_erase_chip, (esp_flash_t * chip), (chip), (tailnet::FlashCall{chip, nullptr, 0, 0}))
+#define TAILNET_FLASH_CALL_esp_flash_write_encrypted \
+  __real_esp_flash_write_encrypted(c->chip, c->addr, c->buf, c->len)
+TAILNET_FLASH_WRAP(esp_flash_write_encrypted, (esp_flash_t * chip, uint32_t addr, const void *buf, uint32_t len),
+                   (chip, addr, buf, len), (tailnet::FlashCall{chip, (void *)buf, addr, len}))
+#define TAILNET_FLASH_CALL_esp_flash_read_encrypted \
+  __real_esp_flash_read_encrypted(c->chip, c->addr, c->buf, c->len)
+TAILNET_FLASH_WRAP(esp_flash_read_encrypted, (esp_flash_t * chip, uint32_t addr, void *buf, uint32_t len),
+                   (chip, addr, buf, len), (tailnet::FlashCall{chip, buf, addr, len}))
 
 namespace tailnet {
 
