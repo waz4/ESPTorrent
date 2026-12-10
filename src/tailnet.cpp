@@ -128,6 +128,187 @@ extern "C" int __wrap_lwip_socket(int domain, int type, int protocol) {
   return -1;
 }
 
+// ---- MicroLink's task stacks in PSRAM -------------------------------------------------
+// MicroLink makes four tasks with 42 KB of stack, all in internal RAM, which aria2
+// needs for its downloads. Three of them get their stacks in PSRAM instead
+// (-Wl,--wrap=xTaskCreatePinnedToCore, matched by name; MicroLink itself is not
+// changed). ml_coord stays in internal RAM: it writes NVS (the node's keys, OTA).
+//
+// A task whose stack is in PSRAM must not touch flash: the cache is off while flash
+// is written, and with it the stack. ml_wg_mgr writes the peer cache to NVS
+// (ml_peer_nvs.c: nvs_set_blob, nvs_commit); those two calls are run on a borrowed
+// internal stack (-Wl,--wrap=nvs_set_blob,--wrap=nvs_commit). ml_net_io and
+// ml_derp_tx never touch flash. Anything missed would stop at ESP-IDF's assert
+// (esp_task_stack_is_sane_cache_disabled), not corrupt anything.
+//
+// The stacks come from xTaskCreatePinnedToCoreWithCaps, so they must go with
+// vTaskDeleteWithCaps; MicroLink's tasks end themselves with vTaskDelete(NULL)
+// (ml_task_exit), which -Wl,--wrap=vTaskDelete turns into that.
+
+#include <esp_expression_with_stack.h>
+#include <esp_memory_utils.h>
+#include <freertos/idf_additions.h>
+#include <freertos/semphr.h>
+#include <nvs.h>
+
+namespace tailnet {
+
+struct MlTask {
+  const char *name;
+  bool psram;
+  TaskHandle_t h;     // while it runs
+  uint32_t size;      // bytes
+  uint32_t low;       // the least stack it had free, in bytes; 0 = not seen yet
+  bool in_psram;      // where its stack really is (a PSRAM allocation can fail)
+};
+static MlTask ml_tasks[] = {
+    {"ml_net_io", true}, {"ml_derp_tx", true}, {"ml_coord", false}, {"ml_wg_mgr", true}};
+static portMUX_TYPE ml_tasks_mux = portMUX_INITIALIZER_UNLOCKED;
+// Tasks handed to vTaskDeleteWithCaps, which calls vTaskDelete on them itself (from
+// a helper task, for one that ends itself): that call goes straight through.
+static TaskHandle_t deleting[4];
+
+static MlTask *ml_task(const char *name) {
+  if (!name || strncmp(name, "ml_", 3) != 0) return nullptr;
+  for (MlTask &t : ml_tasks)
+    if (strcmp(name, t.name) == 0) return &t;
+  return nullptr;
+}
+
+}  // namespace tailnet
+
+extern "C" BaseType_t __real_xTaskCreatePinnedToCore(TaskFunction_t, const char *const, const uint32_t, void *const,
+                                                     UBaseType_t, TaskHandle_t *const, const BaseType_t);
+extern "C" BaseType_t __wrap_xTaskCreatePinnedToCore(TaskFunction_t fn, const char *const name, const uint32_t size,
+                                                     void *const arg, UBaseType_t prio, TaskHandle_t *const out,
+                                                     const BaseType_t core) {
+  tailnet::MlTask *t = tailnet::ml_task(name);
+  if (!t) return __real_xTaskCreatePinnedToCore(fn, name, size, arg, prio, out, core);
+  TaskHandle_t h = nullptr;
+  bool psram = t->psram && xTaskCreatePinnedToCoreWithCaps(fn, name, size, arg, prio, &h, core,
+                                                             MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT) == pdPASS;
+  if (!psram) {
+    if (t->psram) Serial.printf("[tailnet] no PSRAM for %s's stack; it goes in internal RAM\n", name);
+    if (__real_xTaskCreatePinnedToCore(fn, name, size, arg, prio, &h, core) != pdPASS) return pdFAIL;
+  }
+  // The task may already be running (and even gone): that is fine, only the report
+  // reads these, and the delete wrapper goes by the task's name and stack, not by them.
+  portENTER_CRITICAL(&tailnet::ml_tasks_mux);
+  t->h = h;
+  t->size = size;
+  t->in_psram = psram;
+  portEXIT_CRITICAL(&tailnet::ml_tasks_mux);
+  if (out) *out = h;
+  return pdPASS;
+}
+
+extern "C" void __real_vTaskDelete(TaskHandle_t);
+extern "C" void __wrap_vTaskDelete(TaskHandle_t task) {
+  TaskHandle_t target = task ? task : xTaskGetCurrentTaskHandle();
+  tailnet::MlTask *t = tailnet::ml_task(pcTaskGetName(target));
+  if (!t) return __real_vTaskDelete(task);
+  bool inner = false;
+  portENTER_CRITICAL(&tailnet::ml_tasks_mux);
+  for (TaskHandle_t &d : tailnet::deleting)
+    if (d == target) {
+      d = nullptr;
+      inner = true;
+    }
+  portEXIT_CRITICAL(&tailnet::ml_tasks_mux);
+  if (inner) return __real_vTaskDelete(task);
+  const uint32_t free_now = uxTaskGetStackHighWaterMark(target);
+  // Only a task created WithCaps above: its stack is in PSRAM. One that fell back to
+  // internal RAM was made by xTaskCreatePinnedToCore, and goes the usual way.
+  const bool caps = esp_ptr_external_ram(pxTaskGetStackStart(target));
+  portENTER_CRITICAL(&tailnet::ml_tasks_mux);
+  if (t->h == target) t->h = nullptr;
+  if (!t->low || free_now < t->low) t->low = free_now;
+  portEXIT_CRITICAL(&tailnet::ml_tasks_mux);
+  if (!caps) return __real_vTaskDelete(task);
+  // A WithCaps task that ends itself is deleted by a short-lived helper task
+  // (configMINIMAL_STACK_SIZE, internal RAM), and ESP-IDF aborts if it cannot make
+  // one. Wait for the room, a while; past that, end the usual way and leave the
+  // stack behind rather than restart the board.
+  if (target == xTaskGetCurrentTaskHandle()) {
+    for (int i = 0; heap_caps_get_largest_free_block(MALLOC_CAP_INTERNAL | MALLOC_CAP_8BIT) < 4096; i++) {
+      if (i == 50) {
+        Serial.printf("[tailnet] no internal RAM to end %s cleanly; %u bytes of PSRAM are lost\n", t->name,
+                      (unsigned)t->size);
+        return __real_vTaskDelete(task);
+      }
+      vTaskDelay(pdMS_TO_TICKS(100));
+    }
+  }
+  bool noted = false;
+  portENTER_CRITICAL(&tailnet::ml_tasks_mux);
+  for (TaskHandle_t &d : tailnet::deleting)
+    if (!noted && !d) {
+      d = target;
+      noted = true;
+    }
+  portEXIT_CRITICAL(&tailnet::ml_tasks_mux);
+  if (!noted) {  // never: there are only three of them
+    Serial.printf("[tailnet] cannot end %s cleanly; %u bytes of PSRAM are lost\n", t->name, (unsigned)t->size);
+    return __real_vTaskDelete(task);
+  }
+  vTaskDeleteWithCaps(task);
+}
+
+// NVS from a task whose stack is in PSRAM: on a borrowed internal stack, made for the
+// call. Without the room for one, the write is refused (the peer cache is only a
+// cache: MicroLink writes it again with the next change).
+namespace tailnet {
+static constexpr size_t FLASH_STACK = 4096;
+static SemaphoreHandle_t flash_mu, flash_stack_mu;  // ours; the one esp_execute_shared_stack_function takes
+static esp_err_t (*flash_job)(void *);
+static void *flash_arg;
+static esp_err_t flash_result;
+static void flash_run() { flash_result = flash_job(flash_arg); }
+
+static bool stack_in_psram() {
+  return esp_ptr_external_ram(__builtin_frame_address(0));
+}
+
+static esp_err_t on_internal_stack(esp_err_t (*job)(void *), void *arg) {
+  if (!flash_mu) return ESP_ERR_INVALID_STATE;  // begin() makes them, before MicroLink starts
+  xSemaphoreTake(flash_mu, portMAX_DELAY);
+  void *stack = heap_caps_malloc(FLASH_STACK, MALLOC_CAP_INTERNAL | MALLOC_CAP_8BIT);
+  esp_err_t r = ESP_ERR_NO_MEM;
+  if (stack) {
+    flash_job = job;
+    flash_arg = arg;
+    esp_execute_shared_stack_function(flash_stack_mu, stack, FLASH_STACK, flash_run);
+    r = flash_result;
+    free(stack);
+  }
+  xSemaphoreGive(flash_mu);
+  return r;
+}
+}  // namespace tailnet
+
+extern "C" esp_err_t __real_nvs_set_blob(nvs_handle_t, const char *, const void *, size_t);
+extern "C" esp_err_t __wrap_nvs_set_blob(nvs_handle_t h, const char *key, const void *value, size_t len) {
+  if (!tailnet::stack_in_psram()) return __real_nvs_set_blob(h, key, value, len);
+  struct Args {
+    nvs_handle_t h;
+    const char *key;
+    const void *value;
+    size_t len;
+  } a = {h, key, value, len};
+  return tailnet::on_internal_stack(
+      [](void *p) {
+        Args *a = (Args *)p;
+        return __real_nvs_set_blob(a->h, a->key, a->value, a->len);
+      },
+      &a);
+}
+
+extern "C" esp_err_t __real_nvs_commit(nvs_handle_t);
+extern "C" esp_err_t __wrap_nvs_commit(nvs_handle_t h) {
+  if (!tailnet::stack_in_psram()) return __real_nvs_commit(h);
+  return tailnet::on_internal_stack([](void *p) { return __real_nvs_commit(*(nvs_handle_t *)p); }, &h);
+}
+
 namespace tailnet {
 
 // ---- The client ------------------------------------------------------------------------
@@ -159,6 +340,8 @@ static bool valid_name(const std::string &s) {
 }
 
 void begin() {
+  flash_mu = xSemaphoreCreateMutex();
+  flash_stack_mu = xSemaphoreCreateMutex();
   prefs.begin("tailnet", false);
   want_on = prefs.getBool("on", false);
   want_key = prefs.getString("key", "").c_str();
@@ -397,6 +580,25 @@ void dump(const char *probe) {
   Serial.printf("[tailnet] %s %s; aria2 sockets bound to Wi-Fi %lu, refused %lu; tunnel dropped in %lu, out %lu\n",
                 state_name(st), ip_, (unsigned long)bound, (unsigned long)refused, (unsigned long)dropped_in,
                 (unsigned long)dropped_out);
+  // MicroLink's task stacks: the least each had free, live and over the runs so far.
+  out.clear();
+  portENTER_CRITICAL(&ml_tasks_mux);
+  MlTask copy[sizeof ml_tasks / sizeof ml_tasks[0]];
+  memcpy(copy, ml_tasks, sizeof copy);
+  portEXIT_CRITICAL(&ml_tasks_mux);
+  for (MlTask &t : copy) {
+    if (!t.size) continue;
+    // A live one may end while this reads it; the report is a hint, read while connected.
+    uint32_t low = t.low;
+    if (t.h) {
+      const uint32_t now = uxTaskGetStackHighWaterMark(t.h);
+      if (!low || now < low) low = now;
+    }
+    snprintf(line, sizeof line, "[tailnet] %-10s stack %5u in %s, least free %5u%s\n", t.name, (unsigned)t.size,
+             t.in_psram ? "PSRAM   " : "internal", (unsigned)low, t.h ? "" : " (stopped)");
+    out += line;
+  }
+  Serial.print(out.c_str());
   if (!probe || !*probe) return;
   // A connection to <probe>:6881 from a socket of this task, not bound to anything: the
   // route picks the tunnel for a tailnet address, and the guard must refuse it.
