@@ -127,7 +127,9 @@ for (const r of document.querySelectorAll('input[name=board]'))
   fetch(`manifest-${r.value}.json`, {method: 'HEAD'}).then(res => { if (!res.ok) r.closest('label').remove(); }).catch(() => {});
 // The figure in Doto has digits and dots only.
 const ver = document.getElementById('ver');
-ver.textContent = ver.textContent.replace(/^v/, '');
+const [num, ...pre] = ver.textContent.replace(/^v/, '').split('-');
+ver.textContent = num;
+if (pre.length) ver.nextElementSibling.textContent = `Pre-release · ${pre.join('-')}`;
 // The headline's bar graph, as on the board's home screen: a flash going in.
 const gr = document.getElementById('gr');
 gr.innerHTML = Array.from({length: 46}, (_, i) => `<i style="height:${Math.round(8 + 92 * Math.pow(i / 45, 1.6))}%"></i>`).join('');
