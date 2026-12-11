@@ -9,7 +9,8 @@
 //   ui/           the screens (design/ESPTorrent-v3.html)
 //
 // Over USB: "s" sends the screen (tools/screenshot.py in the aria2 spike), "0" to
-// "9" and "a" show a screen, "m<magnet link>" adds a magnet link, "t<x>,<y>" taps.
+// "9" and "a" show a screen, "m<magnet link>" adds a magnet link, "t<x>,<y>" taps,
+// "N" shows the routes and the tailnet's guard (tailnet.h).
 #include <Arduino.h>
 #include <WiFi.h>
 #include <esp_wifi.h>
@@ -29,6 +30,7 @@
 #include "ui/ui.h"
 #include "net.h"
 #include "power.h"
+#include "tailnet.h"
 #include "web.h"
 
 void big_test();  // big_test.cpp
@@ -83,6 +85,7 @@ static void serial_commands() {
     else if (n == 1 && line[0] == 'p') tui::show(tui::Screen::Power);
     else if (n == 1 && line[0] == 'w') net::drop();  // test: as if the router went away
     else if (n == 1 && line[0] == 'B') power::dump();
+    else if (line[0] == 'N') tailnet::dump(line + 1);  // the tailnet's routing rule, checked
     else if (n == 1 && line[0] == 'W') {  // the networks in range, and how strong
       if (!net::connected()) WiFi.disconnect(false, false);  // a join in progress makes the scan fail
       wifi_country_t cc{};
@@ -163,6 +166,7 @@ void setup() {
   lv_timer_set_period(lv_indev_get_read_timer(tap), 10);
 
   web::begin();
+  tailnet::begin();  // starts once Wi-Fi is up, if turned on
   settings::begin();  // first: the engine reads the seeding setting before it brings torrents back
   storage::begin();
   autoadd::begin();
@@ -173,6 +177,7 @@ void setup() {
 void loop() {
   serial_commands();
   web::tick();
+  tailnet::tick();
   settings::tick();
   autoadd::tick();
   power::tick();
