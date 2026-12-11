@@ -214,8 +214,8 @@ The key is kept on the board like the Wi-Fi password and is never shown or
 logged. Builds pick the Madrid relay (DERP region 19) as home until a direct
 path is found; another region is `-DTAILNET_DERP_REGION=<id>` in `platformio.ini`.
 
-While it is on it takes about 24 KB of the ESP32's internal RAM (one task's
-stack and the TLS sessions; its other three task stacks are in PSRAM), on top
+While it is on it takes the ESP32's internal RAM for one task's 12 KB stack
+(its other three task stacks and its TLS sessions are in PSRAM), on top
 of ~190 KB of flash. A key Tailscale
 refuses is tried once: the page says so and the board waits for a new key.
 
@@ -249,8 +249,8 @@ An empty include takes everything; an empty exclude drops nothing. Items added a
 time, so adding a feed with a long backlog brings it in over a few reads. The page shows how each feed's last
 read went and the last few things added; **Check now** reads everything at once.
 
-The feed is read as it arrives, one item at a time, and never held whole; TLS keeps its buffers in PSRAM,
-so the internal RAM stays for aria2. The reader and the filters have a test that runs on a computer:
+The feed is read as it arrives, one item at a time, and never held whole; TLS keeps its buffers in PSRAM
+(for everything on the board, set at boot), so the internal RAM stays for aria2. The reader and the filters have a test that runs on a computer:
 
 ```bash
 c++ -std=c++17 -I src tools/test/feed_test.cpp src/feed.cpp -o /tmp/feed_test && /tmp/feed_test
