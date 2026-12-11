@@ -6,7 +6,6 @@
 #include <esp_crt_bundle.h>
 #include <esp_heap_caps.h>
 #include <esp_http_client.h>
-#include <mbedtls/platform.h>
 #include <stdarg.h>
 #include <sys/stat.h>
 #include <time.h>
@@ -420,12 +419,6 @@ static void scan_watch(const Config &c) {
 
 // ---- RSS ------------------------------------------------------------------------------
 
-// TLS's buffers (some 40 KB a connection) in PSRAM: aria2 needs the internal RAM.
-static void *tls_calloc(size_t n, size_t size) {
-  void *p = heap_caps_calloc(n, size, MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT);
-  return p ? p : heap_caps_calloc(n, size, MALLOC_CAP_INTERNAL | MALLOC_CAP_8BIT);
-}
-
 // GET, the body to sink a piece at a time. false with a reason.
 static bool http_get(const std::string &url, size_t max, const std::function<bool(const char *, int)> &sink,
                      std::string &err) {
@@ -590,11 +583,6 @@ static void read_feed(const Feed &fd) {
 }
 
 static void read_feeds(const Config &c) {
-  static bool tls_in_psram = false;
-  if (!tls_in_psram) {
-    mbedtls_platform_set_calloc_free(tls_calloc, heap_caps_free);
-    tls_in_psram = true;
-  }
   load_seen();
   for (const Feed &f : c.feeds) {
     if (!web::connected() || !engine::sd_ok()) break;

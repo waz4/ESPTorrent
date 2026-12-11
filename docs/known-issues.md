@@ -37,7 +37,6 @@ engine), `WEB` (page and API), `UI` (board screens), `HW` (board, power, SD),
 | [NET-1](#net-1-the-page-and-api-stop-answering-under-many-peers) | medium | The page and API stop answering when many peers are connected |
 | [NET-2](#net-2-download-speed-is-capped-per-peer) | medium | Download speed is capped per peer |
 | [TS-1](#ts-1-large-file-downloads-over-the-tailnet-stall) | medium | Large file downloads over the tailnet stall |
-| [TS-2](#ts-2-tailscale-takes-a-few-tries-to-connect-right-after-boot) | low | Tailscale takes a few tries to connect right after boot |
 | [TS-3](#ts-3-tailscale-leaves-a-thin-internal-ram-margin) | medium | Tailscale leaves a thin internal RAM margin |
 | [TS-4](#ts-4-psram-leaks-about-05-kb-per-tailscale-offon) | low | PSRAM leaks about 0.5 KB per Tailscale off/on |
 | [TS-5](#ts-5-a-board-joined-by-login-link-expires) | medium | A board joined by login link drops off the tailnet when its key expires |
@@ -73,21 +72,13 @@ engine), `WEB` (page and API), `UI` (board screens), `HW` (board, power, SD),
 - **Meanwhile:** the tailnet is for control (adding, watching, managing torrents). Copy big files at home, over Wi-Fi or by taking the card out. The owner accepted this for now.
 - **Fix ideas:** first check whether the path was direct or DERP (`tailscale status` on the phone, `N` on the board), and whether it stalls with no torrents running. Then look at the web server's send timeouts for long responses, and NET-2.
 
-### TS-2: Tailscale takes a few tries to connect right after boot
-- **Impact:** low · **First seen:** 2026-12-10, PR #7
-- **What you see:** for ~20 s after boot the page shows *Connecting*, and serial shows `mbedtls_ssl_setup -0x7f00` a few times, then *Connected*.
-- **When:** boot with Tailscale on, while aria2 is also starting.
-- **Cause:** known. Not enough internal RAM for DERP's TLS session at the moment aria2 is starting. It retries.
-- **Meanwhile:** wait ~20 s.
-- **Fix ideas:** start Tailscale a few seconds after aria2 has settled, or the reverse; give mbedTLS's buffers to PSRAM if the build allows it.
-
 ### TS-3: Tailscale leaves a thin internal RAM margin
 - **Impact:** medium · **First seen:** 2026-12-09, PR #7
-- **What you see:** nothing yet. `h` over USB shows the low-water mark: 9.7 KB once (all stacks internal), 19.5 KB after the PSRAM-stack change during remote use.
+- **What you see:** nothing yet. `h` over USB shows the low-water mark: 9.7 KB once (all stacks internal), 19.5 KB after the PSRAM-stack change during remote use, 48.9 KB a minute after boot with mbedTLS in PSRAM (30.5 KB before it).
 - **When:** Tailscale on and a download running, at the moment a TLS session starts.
-- **Cause:** known. Tailscale on costs ~25 KB of internal RAM: `ml_coord`'s 12 KB stack, which must stay internal because it writes flash, plus mbedTLS. If internal RAM runs out, aria2 or Wi-Fi can fail, as in the crash the README's *How it fits* section describes.
+- **Cause:** known. Tailscale on costs internal RAM for `ml_coord`'s 12 KB stack, which must stay internal because it writes flash. mbedTLS's buffers are in PSRAM since TS-F5. If internal RAM runs out, aria2 or Wi-Fi can fail, as in the crash the README's *How it fits* section describes.
 - **Meanwhile:** nothing needed so far. If the board crashes with Tailscale on, check `h` first.
-- **Fix ideas:** shrink `ml_coord`'s stack after checking its high-water mark (`N` shows it, ≥ 4.9 KB free so far); TLS buffers in PSRAM; TS-2's start ordering.
+- **Fix ideas:** shrink `ml_coord`'s stack after checking its high-water mark (`N` shows it, ≥ 4.9 KB free so far).
 
 ### TS-4: PSRAM leaks about 0.5 KB per Tailscale off/on
 - **Impact:** low · **First seen:** 2026-12-10, PR #7
@@ -161,6 +152,7 @@ engine), `WEB` (page and API), `UI` (board screens), `HW` (board, power, SD),
 | TS-F2 | Turning Tailscale off answered with the old state and login link | PR #7, 0d577c1 |
 | TS-F3 | A fresh clone didn't build MicroLink (`x25519.h` not found) | PR #7, 183d593 |
 | TS-F4 | Crash loop on the first direct WireGuard handshake: a flash write from a PSRAM stack | PR #7, b4eed89 |
+| TS-F5 (was TS-2) | Tailscale took ~20 s to connect after boot (`ml_derp: mbedtls_ssl_setup failed: -0x7f00`, no internal RAM for DERP's TLS while aria2 started). mbedTLS now allocates from PSRAM from boot: connected in 5 s, no failures | PR #8 |
 | ENG-F1 | File count wrong after picking files | [feature tests](benchmarks/2026-12-08-feature-tests.md) |
 | ENG-F2 | Ghost of a magnet came back after a clean stop (error 12) | [feature tests](benchmarks/2026-12-08-feature-tests.md) |
 | UI-F1 | Quick settings didn't redraw when changed from the page | [feature tests](benchmarks/2026-12-08-feature-tests.md) |

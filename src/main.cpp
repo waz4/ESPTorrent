@@ -16,6 +16,7 @@
 #include <esp_wifi.h>
 #include <esp_heap_caps.h>
 #include <lvgl.h>
+#include <mbedtls/platform.h>
 
 #include "auth.h"
 #include "autoadd.h"
@@ -139,12 +140,22 @@ static void serial_commands() {
   }
 }
 
+// mbedTLS's buffers (some 40 KB a TLS session) in PSRAM, internal RAM only if PSRAM is
+// full. Set before anything starts TLS, so it covers everyone: Tailscale's DERP relay and
+// control server, and the RSS reader. Left to mbedTLS's default, the DERP session at boot
+// failed for ~20 s (mbedtls_ssl_setup -0x7f00) while aria2 took the internal RAM.
+static void *tls_calloc(size_t n, size_t size) {
+  void *p = heap_caps_calloc(n, size, MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT);
+  return p ? p : heap_caps_calloc(n, size, MALLOC_CAP_INTERNAL | MALLOC_CAP_8BIT);
+}
+
 void setup() {
   Serial.begin(115200);
   Serial.setTxTimeoutMs(0);
   const uint32_t t0 = millis();
   while (!Serial && millis() - t0 < 1500) delay(10);
   Serial.printf("\n[boot] ESPTorrent %s | PSRAM %u KB\n", VERSION, (unsigned)(ESP.getPsramSize() / 1024));
+  mbedtls_platform_set_calloc_free(tls_calloc, heap_caps_free);
 
   setenv("TZ", "WET0WEST,M3.5.0/1,M10.5.0", 1);  // Europe/Lisbon, as the AC firmware
   tzset();
