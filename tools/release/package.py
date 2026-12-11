@@ -67,6 +67,13 @@ def main():
              ('firmware', app_offset, app)]
     if len(images) != 3:
         sys.exit(f'unexpected extra flash images: {sorted(images)}')
+    # `pio project metadata` wipes .pio/build when the project's checksum moved
+    # since the last build: it covers the source files under lib/, and a library
+    # that fetches its sources during the build (lib/microlink) moves it on a
+    # fresh clone. Build again then; the offsets above don't change.
+    if not all(src.is_file() for _, _, src in parts):
+        print('build output gone after `pio project metadata`: building again', flush=True)
+        subprocess.run(['pio', 'run', '-e', a.env], cwd=ROOT, check=True)
 
     table = partition_table(images['partitions.bin'][1])
     first_app = next(off for _, t, _, off, _ in table if t == 0)

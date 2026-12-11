@@ -68,6 +68,11 @@ jobs:
       - uses: actions/setup-python@v5
         with: {python-version: '3.12'}
       - run: pip install platformio
+      # Before the build, so that libraries that fetch their sources while
+      # PlatformIO reads them (lib/microlink) have done so: otherwise the build's
+      # checksum is stale and package.py's metadata call wipes the build.
+      - name: Fetch libraries
+        run: pio project metadata -e ${{ matrix.env }} > /dev/null
       - run: pio run -e ${{ matrix.env }}
       - name: Package the firmware
         run: python tools/release/package.py --env ${{ matrix.env }} --board ${{ matrix.board }} --version "$TAG" --out dist
