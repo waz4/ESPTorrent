@@ -116,17 +116,38 @@ static esp_err_t fail(httpd_req_t *r, const char *status, const char *message) {
   return send_json(r, o, status);
 }
 
+// How long a client may keep a connection open without moving any bytes, sending
+// or receiving, before we give up on it. Without a limit, one that stops reading
+// (or sending its body) holds the sender for good; on the httpd thread that
+// freezes the whole web server until the socket closes.
+static constexpr uint32_t STALL_MS = 30 * 1000;
+
+// Fails if the body is over max (nothing read), or the client went away or
+// stopped sending part way: then the rest of the body is still on the socket,
+// so the session is closed after the answer.
 static bool read_body(httpd_req_t *r, std::string &out, size_t max) {
   if (r->content_len > max) return false;
   out.resize(r->content_len);
   size_t got = 0;
+  uint32_t last = millis();
   while (got < r->content_len) {
     const int n = httpd_req_recv(r, &out[got], r->content_len - got);
-    if (n == HTTPD_SOCK_ERR_TIMEOUT) continue;
-    if (n <= 0) return false;
+    if (n == HTTPD_SOCK_ERR_TIMEOUT && millis() - last < STALL_MS) continue;
+    if (n <= 0) {
+      if (n == HTTPD_SOCK_ERR_TIMEOUT) Serial.printf("[web] %s: the client stopped sending, giving up\n", r->uri);
+      httpd_sess_trigger_close(r->handle, httpd_req_to_sockfd(r));
+      return false;
+    }
     got += n;
+    last = millis();
   }
   return true;
+}
+
+// What to answer when read_body fails.
+static esp_err_t body_fail(httpd_req_t *r, size_t max, const char *too_long) {
+  if (r->content_len > max) return fail(r, "413 Payload Too Large", too_long);
+  return fail(r, "408 Request Timeout", "The request did not arrive whole.");
 }
 
 static std::string cookie(httpd_req_t *r) {
@@ -303,12 +324,19 @@ struct Send {
   bool partial;              // answering a Range request
 };
 
+// False if the client went away or stopped reading (nothing went out for
+// STALL_MS). Callers then close the session: the length already sent no longer holds.
 static bool send_all(httpd_req_t *r, const char *p, size_t n) {
+  uint32_t last = millis();
   while (n) {
     const int k = httpd_send(r, p, n);
-    if (k == HTTPD_SOCK_ERR_TIMEOUT) continue;
-    if (k <= 0) return false;
+    if (k == HTTPD_SOCK_ERR_TIMEOUT && millis() - last < STALL_MS) continue;
+    if (k <= 0) {
+      if (k == HTTPD_SOCK_ERR_TIMEOUT) Serial.printf("[web] %s: the client stopped reading, giving up\n", r->uri);
+      return false;
+    }
     p += k, n -= k;
+    last = millis();
   }
   return true;
 }
@@ -761,7 +789,7 @@ static esp_err_t api_upload(httpd_req_t *r, const std::string &query) {
   std::string name = "upload.torrent";
   field(query, "name", name);
   std::string body;
-  if (!read_body(r, body, MAX_TORRENT)) return fail(r, "413 Payload Too Large", "That file is over 4 MB.");
+  if (!read_body(r, body, MAX_TORRENT)) return body_fail(r, MAX_TORRENT, "That file is over 4 MB.");
   if (body.empty() || body[0] != 'd') return fail(r, "400 Bad Request", "That is not a .torrent file.");
   const std::string path = std::string(engine::torrent_dir()) + "/" + safe_name(name);
   FILE *f = fopen(path.c_str(), "wb");
@@ -919,7 +947,7 @@ static esp_err_t on_setup(httpd_req_t *r) {
   }
   if (path == "/connect" && r->method == HTTP_POST) {
     std::string form, ssid, pass;
-    if (!read_body(r, form, 512)) return fail(r, "413 Payload Too Large", "Too long.");
+    if (!read_body(r, form, 512)) return body_fail(r, 512, "Too long.");
     field(form, "ssid", ssid);
     field(form, "pass", pass);
     if (ssid.empty() || ssid.size() > 32 || (!pass.empty() && (pass.size() < 8 || pass.size() > 63)))
@@ -948,7 +976,7 @@ static esp_err_t on_api(httpd_req_t *r) {
 
   std::string form;
   if (post && path != "/api/upload" && !read_body(r, form, 16384))
-    return fail(r, "413 Payload Too Large", "Too long.");
+    return body_fail(r, 16384, "Too long.");
 
   if (path == "/api/login" && post) return api_login(r, form);
 
