@@ -41,7 +41,7 @@ and hands the finished files back to you over Wi-Fi.
 - **Big files**: up to 4 GiB − 1 on FAT32 and **no limit on exFAT**. aria2's disk writer talks to FatFs directly with 64-bit offsets, past ESP-IDF's 32-bit `off_t`.
 - **Survives restarts and power cuts**: the torrent list, aria2's session and `.aria2` progress files are saved; unfinished torrents come back at the same progress.
 - **Battery aware** (AXP2101): level in the header, clean power-off at low battery with the engine saved first.
-- **Wi-Fi setup hotspot**: with no network configured the board opens `ESPTorrent-XXXX` and a setup page; no reflashing to change networks.
+- **Wi-Fi setup hotspot**: **Set up Wi-Fi** on the board opens `ESPTorrent-XXXX` and a setup page; no reflashing to change networks.
 - **Auto-add**: a watch folder on the card, and RSS/Atom feeds with include/exclude filters ([below](#auto-add-watch-folder-and-rss)).
 
 ## Screenshots
@@ -98,6 +98,26 @@ power and the glue.
 | **Card** | Any microSD; exFAT recommended for files over 4 GB |
 | **Battery** | Optional LiPo on the board's connector |
 | **Also runs on** | Waveshare ESP32-S3-Touch-LCD-3.49 (172×640 IPS), build env `torrent_lcd349` |
+
+## Flash from the browser
+
+No toolchain needed: open **[waz4.github.io/ESPTorrent](https://waz4.github.io/ESPTorrent/)** in Chrome, Edge or Opera on a computer,
+plug the board in over USB-C, pick your board and press **Connect & install**. It flashes the latest
+[release](https://github.com/waz4/ESPTorrent/releases/latest) (built from a `v*` tag by
+[`release.yml`](.github/workflows/release.yml)). Updating keeps the board's Wi-Fi and settings unless you choose to erase.
+If no port shows up, hold **BOOT** while plugging the board in.
+
+After flashing, set up Wi-Fi from the board itself (release builds have no `secrets.h`):
+
+1. Put in a microSD card and reset the board. It starts on the home screen, not on any network yet.
+2. Tap **+** › **Set up Wi-Fi** (or **Settings › Web page › Set up Wi-Fi**). The board opens its own network, `ESPTorrent-XXXX`, and shows a QR code to join it and its password.
+3. Join it from your phone; the setup page opens on its own (or go to `http://192.168.4.1`). Pick your network and type its password: the board saves it and closes its own network.
+4. Open **Settings › Web page** for the address, QR code and the web page's password (a new one after a clean flash), as in [First run](#first-run).
+
+Each release also has the firmware as files: `esptorrent-<board>-<version>.bin`, one image to write at `0x0`
+(`esptool --chip esp32s3 write-flash 0x0 esptorrent-amoled18-v….bin`), and a `-parts.zip` with the bootloader,
+partition table, `boot_app0` and app at their own offsets (`0x0`, `0x8000`, `0xe000`, `0x10000`). The single image fills
+`0x9000`–`0xe000` with blanks, so it also clears the saved Wi-Fi and settings; the parts and the web flasher don't.
 
 ## Build and flash
 
@@ -248,6 +268,8 @@ src/ui/             LVGL screens
 src/hal/            board drivers: display, touch, keys, RTC (AMOLED 1.8 and LCD 3.49)
 src/power*.cpp      battery, power-off, screen off, SD eject
 web/index.html      the web page, embedded in the firmware
+flasher/index.html  the browser flasher (ESP Web Tools), published to GitHub Pages with each release
+tools/release/      packs a build into release images and builds the flasher site
 tools/              font/icon generators, mock_board.py, screenshot.py
 design/             the screen designs (HTML mockups)
 docs/               measurements, dated benchmarks and test runs, known issues, SD card checklist, media
