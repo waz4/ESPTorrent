@@ -34,8 +34,13 @@
 // runs in its own task. The engine's calls are safe from it; settings and the
 // screens are not, so a settings change waits for tick() on the loop task.
 
+#ifdef TORRENT_IDF_BUILD  // torrent_fast: ESP-IDF names it by the file's name alone
+extern const char page_start[] asm("_binary_index_html_start");
+extern const char page_end[] asm("_binary_index_html_end");
+#else
 extern const char page_start[] asm("_binary_web_index_html_start");
 extern const char page_end[] asm("_binary_web_index_html_end");
+#endif
 
 namespace web {
 

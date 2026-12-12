@@ -21,7 +21,9 @@ def fast_iram(env, node):
     path = node.srcnode().get_path().replace("\\", "/")
     if BLEND_TO in path and not path.endswith(KEEP_BLEND):
         return node
-    return env.Object(node, CCFLAGS=env["CCFLAGS"] + ["-DLV_FAST_IRAM"])
+    # One node, not the list env.Object returns: torrent_fast's ESP-IDF build
+    # passes it on to a middleware of its own that takes a single node.
+    return env.Object(node, CCFLAGS=env["CCFLAGS"] + ["-DLV_FAST_IRAM"])[0]
 
 
 env.AddBuildMiddleware(fast_iram, "*/lvgl/src/*.c")
