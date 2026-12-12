@@ -293,7 +293,7 @@ releases on a local test swarm.
 
 | | |
 |---|---|
-| Download speed, public torrent, about 6 peers | **170–300 KB/s** sustained, roughly 0.6–1 GB an hour (measured on v1.0) |
+| Download speed, public torrent, about 6 peers | **170–300 KB/s** sustained, roughly 0.6–1 GB an hour (measured 8 Dec 2026) |
 | Download speed, 8 peers on the local network | **~590 KB/s**, 512 MB in 15 min (v2.0.0: ~420 KB/s, 21 min) |
 | File from the board to a phone or computer | **~360–420 KB/s** over Wi-Fi, with resume |
 | Seeding a finished torrent again | the files are hash-checked first, at ~1.5 MB/s |
