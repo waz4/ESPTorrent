@@ -12,6 +12,7 @@ namespace storage {
 void begin() {
   engine::Config cfg;
   cfg.state = ".esptorrent";  // where 1.0 kept the list and session: cards in use keep their torrents
+  cfg.task_core = 1;  // away from Wi-Fi and lwIP on core 0: 22% faster (aria2-embedded PR #4)
   if (card::mount("/sd", card::Pins{SDMMC_CLK, SDMMC_CMD, SDMMC_DATA})) {
     cfg.storage.root = "/sd";
     cfg.storage.total = card::total;
