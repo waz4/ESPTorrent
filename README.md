@@ -288,16 +288,19 @@ How fast it is, measured on the AMOLED 1.8 board with an exFAT microSD card on
 home 2.4 GHz Wi-Fi, downloading well-seeded public torrents. All the numbers and how they were taken are in
 [docs/measurements.md](docs/measurements.md); the dated
 [baseline](docs/benchmarks/2026-12-08-baseline.md) is what changes are compared against.
+[v2.0.0 against v2.1.0](docs/benchmarks/2026-12-12-v2.1.0.md) compares the two
+releases on a local test swarm.
 
 | | |
 |---|---|
-| Download speed, about 6 peers | **170–300 KB/s** sustained, roughly 0.6–1 GB an hour |
+| Download speed, public torrent, about 6 peers | **170–300 KB/s** sustained, roughly 0.6–1 GB an hour (measured on v1.0) |
+| Download speed, 8 peers on the local network | **~590 KB/s**, 512 MB in 15 min (v2.0.0: ~420 KB/s, 21 min) |
 | File from the board to a phone or computer | **~360–420 KB/s** over Wi-Fi, with resume |
 | Seeding a finished torrent again | the files are hash-checked first, at ~1.5 MB/s |
 | After a reset or power cut | downloading again in ~2 min, losing at most the last minute of progress |
 | Screen | 12–23 fps for full redraws; normal updates redraw only what changed |
 | Memory while downloading | ~100 KB internal RAM and ~6 MB of PSRAM free |
-| Firmware | 3.8 MB of the 6.25 MB app partition |
+| Firmware | 4.0 MB of the 6.25 MB app partition |
 
 It is not a seedbox. The ESP32's network stack, as built in the Arduino
 libraries, has 16 sockets and a small TCP window, so speed comes from the number
