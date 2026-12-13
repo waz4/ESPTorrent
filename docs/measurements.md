@@ -2,11 +2,10 @@
 
 Measured on a Waveshare ESP32-S3-Touch-AMOLED-1.8 (ESP32-S3R8, 8 MB PSRAM,
 16 MB flash), 64 GB exFAT microSD card, 2.4 GHz home Wi-Fi through a range
-extender, Lisbon, December 2026. Firmware: ESPTorrent on aria2-embedded 0.1.0,
+extender, December 2026. Firmware: ESPTorrent on aria2-embedded 0.1.0,
 Arduino-ESP32 on ESP-IDF 5.5.5.
 
-The dated baseline for comparing optimisations, with the raw data and how to
-rerun it, is [benchmarks/2026-12-08-baseline.md](benchmarks/2026-12-08-baseline.md).
+The dated baseline for comparing optimisations, with how to rerun it, is [benchmarks/2026-12-08-baseline.md](benchmarks/2026-12-08-baseline.md).
 Every feature checked on the board and over the web, with what was found, is in
 [benchmarks/2026-12-08-feature-tests.md](benchmarks/2026-12-08-feature-tests.md).
 

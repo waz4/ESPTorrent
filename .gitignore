@@ -20,3 +20,6 @@ tools/assets/*.ttf
 /sdkconfig.*
 /dependencies.lock
 /managed_components/
+
+# Benchmark raw data (CSVs, serial logs) stays local; only the write-ups are tracked
+docs/benchmarks/*/
