@@ -48,7 +48,8 @@ jobs:
     strategy:
       matrix:
         include:
-          - {env: torrent, board: amoled18}
+          # ESP-IDF from source: about 2.5x the download speed (docs/benchmarks/2026-12-12-v2.1.0.md)
+          - {env: torrent_fast, board: amoled18}
           - {env: torrent_lcd349, board: lcd349}
     steps:
       - name: Check the tag

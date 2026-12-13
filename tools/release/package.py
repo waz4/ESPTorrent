@@ -60,7 +60,12 @@ def main():
     extra = meta['extra']
     app = Path(meta['prog_path']).with_suffix('.bin')
     app_offset = int(extra['application_offset'], 16)
-    images = {Path(img['path']).name: (int(img['offset'], 16), Path(img['path'])) for img in extra['flash_images']}
+    # The offset is a hex string, or a plain 0 from an ESP-IDF build (torrent_fast).
+    images = {Path(img['path']).name: (int(str(img['offset']), 0), Path(img['path'])) for img in extra['flash_images']}
+    # Arduino's otadata image is boot_app0.bin (boot app0); ESP-IDF's is
+    # ota_data_initial.bin, blank, which boots app0 too. Both ship as boot_app0.
+    if 'ota_data_initial.bin' in images and 'boot_app0.bin' not in images:
+        images['boot_app0.bin'] = images.pop('ota_data_initial.bin')
     parts = [('bootloader', *images['bootloader.bin']),
              ('partitions', *images['partitions.bin']),
              ('boot_app0', *images['boot_app0.bin']),
