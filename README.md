@@ -154,6 +154,7 @@ pio run -t upload -t monitor
 | Environment | For |
 |---|---|
 | `torrent` | The AMOLED 1.8 board (default) |
+| `torrent_fast` | The AMOLED 1.8 with ESP-IDF built from source: a 64 KB TCP window and 32 connections, about 2.5× the download speed. What the release ships for this board. Its first build compiles all of ESP-IDF, several minutes |
 | `torrent_lcd349` | The ESP32-S3-Touch-LCD-3.49 |
 | `torrent_ramdisk` | Testing with no SD card: a 3 MB RAM disk, small torrents only |
 
@@ -288,16 +289,19 @@ How fast it is, measured on the AMOLED 1.8 board with an exFAT microSD card on
 home 2.4 GHz Wi-Fi, downloading well-seeded public torrents. All the numbers and how they were taken are in
 [docs/measurements.md](docs/measurements.md); the dated
 [baseline](docs/benchmarks/2026-12-08-baseline.md) is what changes are compared against.
+[v2.0.0 against v2.1.0](docs/benchmarks/2026-12-12-v2.1.0.md) compares the two
+releases on a local test swarm, and why v2.1.0 is built with ESP-IDF from source.
 
 | | |
 |---|---|
-| Download speed, about 6 peers | **170–300 KB/s** sustained, roughly 0.6–1 GB an hour |
+| Download speed, public torrent, about 6 peers | **170–300 KB/s** sustained, roughly 0.6–1 GB an hour (measured 8 Dec 2026) |
+| Download speed, 8 peers on the local network | **~1,070 KB/s**, 512 MB in 8 min (v2.0.0: ~410 KB/s, 21 min) |
 | File from the board to a phone or computer | **~360–420 KB/s** over Wi-Fi, with resume |
 | Seeding a finished torrent again | the files are hash-checked first, at ~1.5 MB/s |
 | After a reset or power cut | downloading again in ~2 min, losing at most the last minute of progress |
 | Screen | 12–23 fps for full redraws; normal updates redraw only what changed |
 | Memory while downloading | ~100 KB internal RAM and ~6 MB of PSRAM free |
-| Firmware | 3.8 MB of the 6.25 MB app partition |
+| Firmware | 4.0 MB of the 6.25 MB app partition |
 
 It is not a seedbox. The ESP32's network stack, as built in the Arduino
 libraries, has 16 sockets and a small TCP window, so speed comes from the number

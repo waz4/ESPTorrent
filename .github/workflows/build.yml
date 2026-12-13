@@ -7,7 +7,7 @@ jobs:
     runs-on: ubuntu-latest
     strategy:
       matrix:
-        env: [torrent, torrent_lcd349, torrent_ramdisk]
+        env: [torrent, torrent_fast, torrent_lcd349, torrent_ramdisk]
     steps:
       - uses: actions/checkout@v4
       - uses: actions/checkout@v4

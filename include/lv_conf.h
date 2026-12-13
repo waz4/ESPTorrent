@@ -38,7 +38,7 @@
  *  - LV_STDLIB_RTTHREAD
  *  - LV_STDLIB_CUSTOM: Custom (implemented externally)
  */
-#define LV_USE_STDLIB_MALLOC LV_STDLIB_CLIB
+#define LV_USE_STDLIB_MALLOC LV_STDLIB_CUSTOM  /* src/hal/lv_mem_psram.cpp: PSRAM first */
 
 /** String functions source
  *  Possible values:
