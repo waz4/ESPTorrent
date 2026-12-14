@@ -12,9 +12,10 @@
 #include <mutex>
 #include <vector>
 
+#include "settings.h"
+
 #if __has_include("secrets.h")
 #include "secrets.h"
-#include "settings.h"
 #endif
 
 namespace net {
