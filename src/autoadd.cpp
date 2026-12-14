@@ -227,6 +227,12 @@ bool set(const Config &c, std::string &err) {
 }
 
 void check_now() { now_wanted = true; }
+bool busy_now() { return busy || now_wanted; }
+
+std::string last_line() {
+  std::lock_guard<std::mutex> g(mu);
+  return log_lines.empty() ? std::string() : log_lines.back();
+}
 
 void json(std::string &o) {
   std::lock_guard<std::mutex> g(mu);

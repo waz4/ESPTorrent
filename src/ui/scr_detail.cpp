@@ -79,7 +79,8 @@ static void fill(const engine::Torrent &t) {
     snprintf(x, sizeof x, NARROW ? "%s/%s" : "%s / %s", a, b);
     lv_label_set_text(right2, x);
   }
-  bar_set(pbar, seeding_like(t) ? (t.seed_ratio > 0 ? (int)(ratio / t.seed_ratio * 1000) : 1000)
+  const float stop = settings::shown_ratio(t.seed_ratio);
+  bar_set(pbar, seeding_like(t) ? (stop > 0 ? (int)(ratio / stop * 1000) : 1000)
                                 : (t.state == State::Done ? 1000 : permille(t.done, t.total)),
           state_color(t));
 
@@ -101,7 +102,7 @@ static void fill(const engine::Torrent &t) {
     lv_label_set_text_fmt(tile_v[1], "%d", t.peers);
     fmt_bytes(x, sizeof x, (double)t.uploaded);
     lv_label_set_text(tile_v[2], x);
-    if (t.seed_ratio > 0) snprintf(x, sizeof x, "%.1f", t.seed_ratio);
+    if (settings::shown_ratio(t.seed_ratio) > 0) snprintf(x, sizeof x, "%.1f", t.seed_ratio);
     else strlcpy(x, "Never", sizeof x);
     lv_label_set_text(tile_v[3], x);
   } else {
@@ -334,7 +335,7 @@ void remove_sheet() {
   const bool stop = t.state == engine::State::Seeding || paused_complete(t);
   // Still downloading: whether it seeds once it has everything.
   const bool after = !stop && !t.checking && t.state != engine::State::Done && t.state != engine::State::Error &&
-                     settings::SEED_RATIOS[settings::v.seed] > 0;
+                     settings::seeding_on();
   const int rows = 3 + (stop || after ? 1 : 0), sh = 78 + rows * 60 + EDGE;
   lv_obj_t *panel = bottom_sheet(lv_screen_active(), sh, &sheet_root, sheet_close);
   cap(panel, "Manage", col::SUB, PAD, 18, true);

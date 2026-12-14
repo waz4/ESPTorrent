@@ -21,6 +21,7 @@
 #include "port/big_file.h"  // aria2-embedded's aria2
 #include "auth.h"
 #include "autoadd.h"
+#include "bulk.h"
 #include "engine.h"
 #include "hal/rtc.h"
 #include "net.h"
@@ -207,14 +208,20 @@ static esp_err_t api_state(httpd_req_t *r) {
              ",\"state\":\"%s\",\"total\":%lld,\"done\":%lld,\"uploaded\":%lld,\"down\":%d,\"up\":%d,\"peers\":%d,"
              "\"files\":%d,\"picked\":%d,\"error\":%d,\"finished\":%lu,\"ratio\":%.2f,\"choosing\":%s,\"checking\":%s,\"no_seed\":%s}",
              state_name(t.state), (long long)t.total, (long long)t.done, (long long)t.uploaded, t.down, t.up, t.peers,
-             t.files, t.picked, t.error, (unsigned long)t.finished, t.seed_ratio, t.choosing ? "true" : "false",
+             t.files, t.picked, t.error, (unsigned long)t.finished, settings::shown_ratio(t.seed_ratio), t.choosing ? "true" : "false",
              t.checking ? "true" : "false", t.no_seed ? "true" : "false");
     o += b;
   }
   const settings::Values &v = settings::v;
-  snprintf(b, sizeof b, "],\"settings\":{\"down\":%d,\"up\":%d,\"night\":%s,\"seed\":%d,\"running\":%d},\"locked\":%s}", v.down, v.up,
-           v.night ? "true" : "false", v.seed, v.running, settings::lockdown() ? "true" : "false");
+  snprintf(b, sizeof b,
+           "],\"settings\":{\"down\":%d,\"up\":%d,\"night\":%s,\"seed\":%d,\"running\":%d,\"brightness\":%d,"
+           "\"sleep\":%d},\"locked\":%s,\"running\":%d,\"paused\":%d,\"ip\":\"%s\",\"ssid\":",
+           v.down, v.up, v.night ? "true" : "false", v.seed, v.running, v.brightness, v.sleep,
+           settings::lockdown() ? "true" : "false", bulk::count_running(s), bulk::count_paused(s),
+           net::connected() ? WiFi.localIP().toString().c_str() : "");
   o += b;
+  json_str(o, net::connected() ? net::ssid() : "");
+  o += '}';
   return send_json(r, o);
 }
 
@@ -812,14 +819,17 @@ static esp_err_t api_settings(httpd_req_t *r, const std::string &form) {
     std::lock_guard<std::mutex> g(lock);
     v = settings_waiting ? settings_new : settings::v;
   }
-  auto pick = [&](const char *key, uint8_t &dst) {
+  auto pick = [&](const char *key, uint8_t &dst, int most = 3) {
     const int n = field_int(form, key, -1);
-    if (n >= 0 && n <= 3) dst = n;
+    if (n >= 0 && n <= most) dst = n;
   };
   pick("down", v.down);
   pick("up", v.up);
-  pick("seed", v.seed);
+  pick("seed", v.seed, settings::SEEDS - 1);
   pick("running", v.running);
+  pick("sleep", v.sleep);
+  const int bright = field_int(form, "brightness", -1);
+  if (bright >= 5 && bright <= 100) v.brightness = bright / 5 * 5;
   const int night = field_int(form, "night", -1);
   if (night >= 0) v.night = night != 0;
   {
@@ -827,6 +837,18 @@ static esp_err_t api_settings(httpd_req_t *r, const std::string &form) {
     settings_new = v;
     settings_waiting = true;
   }
+  return send_json(r, "{}");
+}
+
+// Every download at once (bulk.h): do=pause or do=resume.
+static esp_err_t api_all(httpd_req_t *r, const std::string &form) {
+  std::string what;
+  field(form, "do", what);
+  engine::Snapshot s;
+  engine::snapshot(s);
+  if (what == "pause") bulk::pause_all(s);
+  else if (what == "resume") bulk::resume_all(s);
+  else return fail(r, "400 Bad Request", "Pause or resume?");
   return send_json(r, "{}");
 }
 
@@ -1005,6 +1027,7 @@ static esp_err_t on_api(httpd_req_t *r) {
   if (path == "/api/magnet") return api_magnet(r, form);
   if (path == "/api/upload") return api_upload(r, query);
   if (path == "/api/settings") return api_settings(r, form);
+  if (path == "/api/all") return api_all(r, form);
   if (path == "/api/password") return api_password(r, form, sid);
   if (path == "/api/lock") return api_lock(r, form);
   if (path == "/api/tailnet") return api_tailnet(r, form);
@@ -1087,16 +1110,13 @@ void tick() {
     }
   }
   if (apply) {
-    // Only what the page sets; the screen's own (brightness, standby) stay.
-    settings::v.down = v.down;
-    settings::v.up = v.up;
-    settings::v.night = v.night;
-    settings::v.seed = v.seed;
-    settings::v.running = v.running;
+    settings::v = v;
     settings::changed();
     using tui::Screen;
     const Screen s = tui::current();
-    if (s == Screen::Settings || s == Screen::Limits || s == Screen::Seeding || s == Screen::Running) tui::rebuild();
+    if (s == Screen::Settings || s == Screen::Torrents || s == Screen::Limits || s == Screen::Seeding ||
+        s == Screen::Running || s == Screen::Display)
+      tui::rebuild();
   }
 }
 
@@ -1111,8 +1131,9 @@ void url(char *buf, size_t n) {
 }
 
 void sign_in_url(char *buf, size_t n) {
+  const std::string key = auth::new_key();  // none in lockdown: the plain address
   if (connected())
-    snprintf(buf, n, "http://%s/#k=%s", WiFi.localIP().toString().c_str(), auth::new_key().c_str());
+    snprintf(buf, n, key.empty() ? "http://%s/" : "http://%s/#k=%s", WiFi.localIP().toString().c_str(), key.c_str());
   else if (n)
     buf[0] = 0;
 }

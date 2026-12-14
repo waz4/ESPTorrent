@@ -22,7 +22,8 @@
 namespace tui {
 
 enum class Screen : uint8_t {
-  List, Detail, Files, Add, Meta, Settings, Limits, Seeding, Running, Display, Standby, Web, Wifi, Power
+  List, Detail, Files, Add, Meta, Settings, Limits, Seeding, Running, Display, Standby, Web, Wifi, Power,
+  Torrents, Network, AutoAdd  // new ones at the end: the serial digits 0-9 pick the first ten
 };
 
 // ---- Called from main ----
@@ -73,6 +74,9 @@ void files(lv_obj_t *s);
 void add(lv_obj_t *s);
 void meta(lv_obj_t *s);
 void settings_screen(lv_obj_t *s);
+void torrents(lv_obj_t *s);        // Settings > Torrents: pause all, limits, seeding, at once, auto-add
+void autoadd_screen(lv_obj_t *s);  // the watch folder and RSS feeds, on and off
+void network_screen(lv_obj_t *s);  // Settings > Wi-Fi: the network, the address, Tailscale
 void limits(lv_obj_t *s);
 void seeding(lv_obj_t *s);
 void running(lv_obj_t *s);
@@ -83,11 +87,6 @@ void wifi_screen(lv_obj_t *s);  // the setup hotspot and its QR code
 void go_wifi(int = 0);           // opens the hotspot and that screen
 void standby(lv_obj_t *s);
 
-// ---- Quick settings (quick.cpp): a swipe up from the bottom edge ----
-void quick_begin();  // once, from begin()
-void quick_tick();   // from tick()
-bool quick_open();
-void quick_close();  // at once, no slide
 void files_reset();        // forget the picker's state (a new torrent)
 
 // ---- Kit (kit.cpp) ----
@@ -101,7 +100,7 @@ constexpr bool NARROW = false;
 constexpr int W = 368, H = 448, PAD = 20, CW = W - 2 * PAD;
 #endif
 constexpr int QR = NARROW ? 144 : 172;  // qr_box()'s side
-constexpr int EDGE = 18;         // the quick settings handle's strip along the bottom
+constexpr int EDGE = 8;          // kept clear along the bottom edge, below the last button
 constexpr int FOOT = H - EDGE - 4 - 60;  // where a 60 px bottom button starts
 namespace col {
 constexpr uint32_t BG = 0x000000, INK = 0xF3F3EE, SUB = 0x8F939A, DIM = 0x565A61;
@@ -164,7 +163,9 @@ lv_obj_t *toggle(lv_obj_t *p, int x, int y, bool on);
 // The brightness slider: a 48 px block that fills, 5% to 100% in steps of 5 (its value is 1 to 20).
 // on_change gets LV_EVENT_VALUE_CHANGED and LV_EVENT_RELEASED.
 lv_obj_t *brightness_slider(lv_obj_t *p, int x, int y, int w, lv_event_cb_t on_change);
-lv_obj_t *qr_box(lv_obj_t *p, int x, int y, const char *data);  // QR x QR, white, a QR code in it
+lv_obj_t *qr_box(lv_obj_t *p, int x, int y, const char *data);
+// A ruled row h tall: a label, and its value in capitals at the right (NARROW: under it).
+void fact(lv_obj_t *p, int y, const char *label, const char *value, uint32_t value_col, int h = NARROW ? 56 : 50);  // QR x QR, white, a QR code in it
 lv_obj_t *fade_bottom(lv_obj_t *p, int y, int h);  // the list's soft lower edge
 // A sheet over the screen: the screen dims, and a panel h tall sits on the bottom edge.
 // Returns the panel; *root is what to delete. A tap outside calls close.

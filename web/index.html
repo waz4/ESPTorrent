@@ -780,10 +780,23 @@ function buildAdd() {
 
 // ---- Settings ----
 const DOWN = ['1 MB/s', '3 MB/s', '5 MB/s', 'None'], UP = ['100 KB/s', '500 KB/s', '1 MB/s', 'None'];
-const SEED = ['Off', '0.5', '1.0', '2.0'], RUN = ['1', '2', '3', '4'];
+const SEED = ['Off', '0.5', '1.0', '2.0', 'No limit'], RUN = ['1', '2', '3', '4'];
+const BRIGHT = [20, 40, 60, 80, 100], SLEEP = ['30 s', '1 min', '5 min', 'Never'];
 function buildSettings() {
+  // The same groups as the board's Settings: Torrents, the board's screen, its network, then signing in.
   side('Settings', '#/', `<div id="ss"></div>
     <div class="set" id="aa"></div>
+    <h3><span>Board screen</span></h3><div id="sb"></div>
+    <h3><span>Network</span></h3><div class="set" id="nw"></div>
+    <form class="set" id="tf" autocomplete="off"><div id="ts"></div>
+      <input id="tk" type="password" autocomplete="off" placeholder="Auth key, tskey-auth-..." aria-label="Tailscale auth key">
+      <div class="gap"></div>
+      <input id="tn" type="text" autocomplete="off" placeholder="Name on the tailnet" aria-label="Name on the tailnet" maxlength="40">
+      <div class="gap"></div>
+      <input id="tp" type="password" autocomplete="current-password" placeholder="Password, to change this" aria-label="Password">
+      <div class="gap"></div><button class="btn wide" id="tsave">Save and turn on</button>
+      <p class="note">Reach this page from anywhere on your tailnet, at the board's 100.x address. Only this page goes over Tailscale: torrents keep to the Wi-Fi. Without a key, the board shows a login link here.</p></form>
+    <h3><span>Security</span></h3>
     <form class="set" id="pf" autocomplete="on">
       <div class="hd"><span class="m">Password</span></div>
       <input type="text" name="username" value="esptorrent" autocomplete="username" class="hidden" aria-hidden="true">
@@ -794,14 +807,6 @@ function buildSettings() {
       <div class="gap"></div><button class="btn wide">Change password</button>
       <p class="note">Signs out every other phone and computer.</p></form>
     <div class="set" id="lk"></div>
-    <form class="set" id="tf" autocomplete="off"><div id="ts"></div>
-      <input id="tk" type="password" autocomplete="off" placeholder="Auth key, tskey-auth-..." aria-label="Tailscale auth key">
-      <div class="gap"></div>
-      <input id="tn" type="text" autocomplete="off" placeholder="Name on the tailnet" aria-label="Name on the tailnet" maxlength="40">
-      <div class="gap"></div>
-      <input id="tp" type="password" autocomplete="current-password" placeholder="Password, to change this" aria-label="Password">
-      <div class="gap"></div><button class="btn wide" id="tsave">Save and turn on</button>
-      <p class="note">Reach this page from anywhere on your tailnet, at the board's 100.x address. Only this page goes over Tailscale: torrents keep to the Wi-Fi. Without a key, the board shows a login link here.</p></form>
     <div class="set"><button class="btn wide" id="lo" style="color:var(--sub)">Sign out</button></div>`);
   tsInit();
   $('#pf').onsubmit = async e => {
@@ -829,7 +834,7 @@ function updLock() {
        <p class="note">Lost the address? On the board, hold BOOT and press PWR: it shows on the screen.</p>`
     : `<div class="hd"><span class="m">Board lock</span><span class="mb">Off</span></div>
        <button class="btn wide" id="lockb">Lock the board</button>
-       <p class="note">Its touch screen and side keys stop working until you unlock it here with the password. It keeps downloading.</p>`)) return;
+       <p class="note">Its touch screen, side keys and USB port stop working until you unlock it here with the password. It keeps downloading. While locked, the board can't show, reset or hand out the password, or open its Wi-Fi setup.</p>`)) return;
   const lb = $('#lockb');
   if (lb) lb.onclick = () => {
     const d = $('#dlg');
@@ -892,8 +897,12 @@ function updTs() {
     try { T = await api('tailnet', {on: 0}); updTs(); toast('Tailscale off'); } catch (e) { toast(e.message, true); }
   };
 }
-function pills(key, labels) {
-  return `<div class="pills">${labels.map((l, i) => `<button class="pill ${S.settings[key] === i ? 'on' : ''}" data-k="${key}" data-v="${i}">${l.replace('/s', '')}</button>`).join('')}</div>`;
+// values: what each pill sets (its index when left out).
+function pills(key, labels, values) {
+  return `<div class="pills" style="grid-template-columns:repeat(${labels.length},1fr)">${labels.map((l, i) => {
+    const val = values ? values[i] : i;
+    return `<button class="pill ${S.settings[key] === val ? 'on' : ''}" data-k="${key}" data-v="${val}">${String(l).replace('/s', '')}</button>`;
+  }).join('')}</div>`;
 }
 function updSettings() {
   updLock();
@@ -902,7 +911,12 @@ function updSettings() {
   const v = S.settings, ss = $('#ss');
   const used = S.sd_total - S.sd_free, dl = Math.min(S.list.reduce((s, t) => s + t.done, 0), used);
   const [n, u] = figBytes(used);
-  const sec = (title, value, key, labels, note = '') => `<div class="set"><div class="hd"><span class="m">${title}</span><span class="mb">${value}</span></div>${pills(key, labels)}${note}</div>`;
+  const sec = (title, value, key, labels, note = '', values) => `<div class="set"><div class="hd"><span class="m">${title}</span><span class="mb">${value}</span></div>${pills(key, labels, values)}${note}</div>`;
+  const seed = v.seed === 0 ? 'No seeding' : v.seed === 4 ? 'No limit' : 'To ratio ' + SEED[v.seed];
+  // Pause all, the same as the board's Settings > Torrents: downloads only, seeding ones keep seeding.
+  const all = S.running ? `<button class="btn wide" data-all="pause">${ic('pause')}Pause all · ${S.running} downloading</button>`
+    : S.paused ? `<button class="btn wide pri" data-all="resume">${ic('play')}Resume all · ${S.paused} paused</button>`
+    : `<button class="btn wide" disabled>Nothing to pause</button>`;
   const html = `
     ${!S.sd || S.ram ? `<div style="padding-bottom:18px"><div class="mb warn">No SD card</div>
       <p class="note">${S.ram ? `Using ${bytes(used)} of ${bytes(S.sd_total)} of test storage in memory, erased when the board restarts. Put a card in and restart the board.` : 'Downloads need one. Put a card in and restart the board.'}</p></div>` :
@@ -910,17 +924,32 @@ function updSettings() {
       <div class="big" style="margin-top:12px"><span class="n" style="font-size:60px">${n}</span><span class="mb sub">${u} of ${bytes(S.sd_total)}</span></div>
       <div class="store"><i style="width:${dl * 100 / S.sd_total}%;background:var(--acc)"></i><i style="width:${(used - dl) * 100 / S.sd_total}%;background:#6D7178"></i></div>
       <div class="m sub">Downloads ${bytes(dl)} · Other ${bytes(used - dl)}</div></div>`}
+    <h3><span>Torrents</span></h3>
+    <div class="set">${all}</div>
     ${sec('↓ Download limit', v.down === 3 ? 'No limit' : DOWN[v.down], 'down', DOWN)}
     ${sec('↑ Upload limit', v.up === 3 ? 'No limit' : UP[v.up], 'up', UP)}
     <div class="set"><button class="togrow" data-k="night"><span><b>Slower at night</b><span class="m sub">Half speed, 00:00 to 07:00</span></span>
       <span class="tog ${v.night ? 'on' : ''}" role="switch" aria-checked="${v.night}"></span></button></div>
-    ${sec('Seeding: stop at ratio', v.seed ? SEED[v.seed] : 'No seeding', 'seed', SEED, '<p class="note">Applies to torrents added from now on.</p>')}
+    ${sec('Seeding: stop at ratio', seed, 'seed', SEED, '<p class="note">No limit seeds until you stop or remove it. Applies to torrents added from now on.</p>')}
     ${sec('Downloads at once', RUN[v.running], 'running', RUN)}`;
-  if (!put(ss, html)) return;
-  ss.querySelectorAll('[data-k]').forEach(b => b.onclick = async () => {
+  const board = `${sec('Brightness', v.brightness + '%', 'brightness', BRIGHT.map(b => b + '%'), '', BRIGHT)}
+    ${sec('Standby after', SLEEP[v.sleep], 'sleep', SLEEP, '<p class="note">Standby shows the clock and the speed, dimmed.</p>')}`;
+  const net = `<div class="hd"><span class="m">Wi-Fi</span><span class="mb${S.ssid ? '' : ' warn'}">${S.ssid ? esc(S.ssid) : 'Not connected'}</span></div>
+    ${S.ip ? `<div class="hd" style="margin:0"><span class="m">Address</span><span class="mb sub">${esc(S.ip)}</span></div>` : ''}
+    <p class="note">To change networks, open Settings › Wi-Fi on the board.</p>`;
+  put($('#nw'), net);
+  const wire = el => el.querySelectorAll('[data-k]').forEach(b => b.onclick = async () => {
     const k = b.dataset.k, val = k === 'night' ? (v.night ? 0 : 1) : +b.dataset.v;
     S.settings[k] = k === 'night' ? !!val : val; updSettings();
     try { await api('settings', {[k]: val}); } catch (e) { toast(e.message, true); poll(); }
+  });
+  if (put($('#sb'), board)) wire($('#sb'));
+  if (!put(ss, html)) return;
+  wire(ss);
+  ss.querySelectorAll('[data-all]').forEach(b => b.onclick = async () => {
+    b.disabled = true;
+    try { await api('all', {do: b.dataset.all}); toast(b.dataset.all === 'pause' ? 'Paused all' : 'Resumed all'); poll(); }
+    catch (e) { toast(e.message, true); b.disabled = false; }
   });
 }
 

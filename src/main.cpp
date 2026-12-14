@@ -77,6 +77,13 @@ static void serial_commands() {
       continue;
     }
     line[n] = 0;
+    // Lockdown: the board is not trusted, its USB port included. Only the screen
+    // capture, read-only checks, the keys (which do nothing then) and U<password> work.
+    if (n && tui::locked_down() && !strchr("sBWfhNPKCU", line[0])) {
+      Serial.println("[lockdown] serial command ignored");
+      n = 0;
+      continue;
+    }
     if (n && line[0] != 's') lv_display_trigger_activity(nullptr);  // a command is a touch, for the sleep timer
     if (n == 1 && line[0] == 's') display::capture_usb();
     else if (n == 1 && line[0] >= '0' && line[0] <= '9') tui::show((tui::Screen)(line[0] - '0'));

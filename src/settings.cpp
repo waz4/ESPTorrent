@@ -42,7 +42,7 @@ void begin() {
   prefs.begin("torrent", false);
   locked = prefs.getBool("lock", false);
   if (prefs.getBytesLength("v") == sizeof v) prefs.getBytes("v", &v, sizeof v);
-  if (v.down > 3 || v.up > 3 || v.seed > 3 || v.running > 3 || v.sleep > 3 || v.brightness < 5 || v.brightness > 100)
+  if (v.down > 3 || v.up > 3 || v.seed >= SEEDS || v.running > 3 || v.sleep > 3 || v.brightness < 5 || v.brightness > 100)
     v = Values();
   apply();
 }

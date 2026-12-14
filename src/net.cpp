@@ -14,6 +14,7 @@
 
 #if __has_include("secrets.h")
 #include "secrets.h"
+#include "settings.h"
 #endif
 
 namespace net {
@@ -97,7 +98,8 @@ void begin() {
 }
 
 void setup_start() {
-  if (st != Setup::Off) return;
+  // In lockdown the board is not trusted: its setup page changes the Wi-Fi with no password.
+  if (st != Setup::Off || settings::lockdown()) return;
   uint8_t mac[6];
   WiFi.macAddress(mac);
   snprintf(ap_n, sizeof ap_n, "ESPTorrent-%02X%02X", mac[4], mac[5]);

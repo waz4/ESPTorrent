@@ -159,7 +159,7 @@ static void clicked(lv_event_t *e) {
     delete k;
     return;
   }
-  k->fn(k->arg);
+  if (k->fn) k->fn(k->arg);  // a button with no fn is shown but does nothing
 }
 
 void on_click(lv_obj_t *o, Click fn, int arg, bool light) {
@@ -322,6 +322,13 @@ lv_obj_t *brightness_slider(lv_obj_t *p, int x, int y, int w, lv_event_cb_t on_c
   lv_obj_add_event_cb(sl, on_change, LV_EVENT_VALUE_CHANGED, nullptr);
   lv_obj_add_event_cb(sl, on_change, LV_EVENT_RELEASED, nullptr);
   return sl;
+}
+
+void fact(lv_obj_t *p, int y, const char *label, const char *value, uint32_t value_col, int h) {
+  hr(p, y);
+  text(p, label, &inter_17_600, col::INK, PAD, y + (NARROW ? 8 : (h - 20) / 2));
+  if (NARROW) cap_line(p, value, value_col, PAD, y + 32, CW);  // under it
+  else cap_line(p, value, value_col, W - PAD - 220, y + (h - 14) / 2, 220, LV_TEXT_ALIGN_RIGHT);
 }
 
 lv_obj_t *qr_box(lv_obj_t *p, int x, int y, const char *data) {

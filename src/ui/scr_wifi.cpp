@@ -11,13 +11,14 @@ namespace tui {
 static net::Setup shown_st;
 
 void go_wifi(int) {
+  if (locked_down()) return;  // the setup page changes the Wi-Fi with no password
   net::setup_start();
   show(Screen::Wifi);
 }
 
 static void leave(int) {
   net::setup_stop();
-  show(Screen::Web);
+  show(Screen::Network);
 }
 
 static bool update() { return net::setup() == shown_st; }

@@ -55,6 +55,8 @@ bool set(const Config &c, std::string &err);
 // "url\tinclude\texclude" lines into feeds; false with a reason if one is wrong.
 bool parse_feeds(const std::string &text, std::vector<Feed> &out, std::string &err);
 void check_now();
+bool busy_now();          // a look is under way, or asked for
+std::string last_line();  // the log's newest line ("" if none), for the board
 // {"watch":..,"dir":..,"rss":..,"every":..,"feeds":[{"url","inc","exc","note"}],"busy":..,"log":[..]}
 void json(std::string &out);
 
