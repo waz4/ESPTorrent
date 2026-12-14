@@ -10,7 +10,7 @@ aria2, ported to the ESP32-S3, with a 1.8" AMOLED touch screen, a web page for y
 [![UI](https://img.shields.io/badge/UI-LVGL_9.6-c8f135?style=flat-square&labelColor=000)](src/ui)
 [![License](https://img.shields.io/badge/license-GPL--3.0-c8f135?style=flat-square&labelColor=000)](LICENSE)
 
-<img src="docs/media/screens.png" alt="Six screens captured from the board: home with the torrent list, quick settings, choosing files, a finished download, the standby clock, and the Power screen" width="820">
+<img src="docs/media/screens.png" alt="Six screens captured from the board: home with the torrent list, Settings › Torrents, seeding with the no-limit choice, auto-add, the standby clock, and the Power screen" width="820">
 
 <sub>Captured from the board over USB, not mockups.</sub>
 
@@ -31,29 +31,31 @@ and hands the finished files back to you over Wi-Fi.
 | File picker: choose files and folders before downloading | Same list, details, file picker and actions as the board |
 | Per-torrent pause, resume, seed, stop seeding, remove (with or without files) | Browse the SD card and download any file (with resume), or a whole folder as a streamed ZIP |
 | Filters: Ongoing, Done, Stopped, New | Password sign-in; scan a QR code on the board to sign a phone in |
-| Quick settings (swipe up): Wi-Fi, pause all, Night, Lock, brightness, speed limit | **Lockdown**: disable the touch screen, keys and power button until the password is typed again |
-| Standby clock that dims and shifts against burn-in | Works offline on your LAN, no cloud, no account |
-| | Optional **Tailscale**: the page from anywhere, torrents stay on the Wi-Fi |
+| **Settings › Torrents**: pause or resume all, speed limits and night mode, seeding, running at once, auto-add | The same settings, grouped the same way: Torrents, Board screen, Network, Security |
+| Seeding to a ratio, or **with no limit** until you stop it | **Lockdown**: disable the touch screen, keys and power button until the password is typed again |
+| **Settings › Web page**: sign-in QR code, address and password on one screen, no scrolling | While locked the board can't show, reset or hand out the password, or open its Wi-Fi setup |
+| **Settings › Wi-Fi**: network, address, Tailscale, and changing networks | Works offline on your LAN, no cloud, no account |
+| Standby clock that dims and shifts against burn-in; Lock and Power at the top of Settings | Optional **Tailscale**: the page from anywhere, torrents stay on the Wi-Fi |
 
 **Engine and storage**
 
-- **aria2 1.37**, BitTorrent only: DHT, magnet links, trackers, seeding to a ratio, speed limits, queueing ("running at once").
+- **aria2 1.37**, BitTorrent only: DHT, magnet links, trackers, seeding to a ratio or with no limit, speed limits, queueing ("running at once").
 - **Big files**: up to 4 GiB − 1 on FAT32 and **no limit on exFAT**. aria2's disk writer talks to FatFs directly with 64-bit offsets, past ESP-IDF's 32-bit `off_t`.
 - **Survives restarts and power cuts**: the torrent list, aria2's session and `.aria2` progress files are saved; unfinished torrents come back at the same progress.
 - **Battery aware** (AXP2101): level in the header, clean power-off at low battery with the engine saved first.
-- **Wi-Fi setup hotspot**: **Set up Wi-Fi** on the board opens `ESPTorrent-XXXX` and a setup page; no reflashing to change networks.
+- **Wi-Fi setup hotspot**: **Settings › Wi-Fi › Change Wi-Fi** on the board opens `ESPTorrent-XXXX` and a setup page; no reflashing to change networks.
 - **Auto-add**: a watch folder on the card, and RSS/Atom feeds with include/exclude filters ([below](#auto-add-watch-folder-and-rss)).
 
 ## Screenshots
 
 <table>
 <tr>
-<td width="68%"><img src="docs/media/web-desktop.png" alt="The web page on a computer"></td>
-<td width="32%"><img src="docs/media/web-phone.png" alt="The web page on a phone"></td>
+<td width="68%"><img src="docs/media/web-desktop.png" alt="The web page on a computer: the torrent list beside Settings, with Pause all and the speed limits"></td>
+<td width="32%"><img src="docs/media/web-phone.png" alt="Settings on a phone: SD card space, Pause all, speed limits, slower at night and seeding with No limit"></td>
 </tr>
 <tr>
-<td align="center"><sub>The web page on a computer: list on the left, add or details on the right</sub></td>
-<td align="center"><sub>…and on a phone</sub></td>
+<td align="center"><sub>The web page on a computer: the list on the left; add, details or Settings on the right</sub></td>
+<td align="center"><sub>Settings on a phone: pause all, limits, seeding</sub></td>
 </tr>
 </table>
 
@@ -110,7 +112,7 @@ If no port shows up, hold **BOOT** while plugging the board in.
 After flashing, set up Wi-Fi from the board itself (release builds have no `secrets.h`):
 
 1. Put in a microSD card and reset the board. It starts on the home screen, not on any network yet.
-2. Tap **+** › **Set up Wi-Fi** (or **Settings › Web page › Set up Wi-Fi**). The board opens its own network, `ESPTorrent-XXXX`, and shows a QR code to join it and its password.
+2. Tap **+** › **Set up Wi-Fi** (or **Settings › Wi-Fi › Set up Wi-Fi**). The board opens its own network, `ESPTorrent-XXXX`, and shows a QR code to join it and its password.
 3. Join it from your phone; the setup page opens on its own (or go to `http://192.168.4.1`). Pick your network and type its password: the board saves it and closes its own network.
 4. Open **Settings › Web page** for the address, QR code and the web page's password (a new one after a clean flash), as in [First run](#first-run).
 
@@ -193,7 +195,7 @@ Setting it up:
    With no key, the page shows a login link instead: open it signed in to your
    tailnet (then turn off key expiry for the board in the admin console).
 3. A few seconds later the page shows **Connected** and the board's address,
-   `http://100.x.y.z/`. It is also on the board's **Settings › Web page**
+   `http://100.x.y.z/`. It is also on the board's **Settings › Wi-Fi**
    screen. Open it from any device on your tailnet. (MagicDNS names work too,
    e.g. `http://esptorrent/`, if MagicDNS is on.)
 
@@ -222,7 +224,9 @@ refuses is tried once: the page says so and the board waits for a new key.
 
 ## Auto-add: watch folder and RSS
 
-Both are off until turned on in the web page's **Settings › Auto-add**. What they add starts at once with
+Both are off until turned on, on the board in **Settings › Torrents › Auto-add** or in the web page's
+**Settings › Auto-add**. The board turns each on and off and checks now; the folder's name and the feeds are
+typed on the web page. What they add starts at once with
 every file (no file picker), and the board's screen is left alone.
 
 **Watch folder.** Every 20 s the board looks in `/watch` on the card (the name can be changed). Put in:

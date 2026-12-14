@@ -9,6 +9,8 @@
 #include <mutex>
 #include <vector>
 
+#include "settings.h"
+
 #if __has_include("secrets.h")
 #include "secrets.h"
 #endif
@@ -168,7 +170,14 @@ bool set_password(const std::string &password, const std::string &keep) {
   return true;
 }
 
-void generate() {
+// Lockdown (settings.h) says the board is not to be trusted: while it is on the
+// board can't make up a password, show one, or hand out sign-in keys. Only the
+// web page, behind the password, changes anything.
+bool generate() {
+  if (settings::lockdown()) {
+    Serial.println("[auth] lockdown: no new password from the board");
+    return false;
+  }
   std::lock_guard<std::mutex> g(lock);
   store(make_up(), true);
   sessions.clear();
@@ -177,14 +186,17 @@ void generate() {
   fails = 0;
   locked_until = 0;
   Serial.println("[auth] new password from the board; everyone signed out");
+  return true;
 }
 
 std::string shown() {
+  if (settings::lockdown()) return "";
   std::lock_guard<std::mutex> g(lock);
   return made_up;
 }
 
 std::string new_key() {
+  if (settings::lockdown()) return "";
   std::lock_guard<std::mutex> g(lock);
   const uint32_t now = millis();
   for (size_t i = 0; i < keys.size();)
@@ -196,7 +208,7 @@ std::string new_key() {
 }
 
 bool use_key(const std::string &key) {
-  if (key.size() != TOKEN) return false;
+  if (key.size() != TOKEN || settings::lockdown()) return false;
   std::lock_guard<std::mutex> g(lock);
   const uint32_t now = millis();
   for (size_t i = 0; i < keys.size(); i++)
@@ -206,6 +218,11 @@ bool use_key(const std::string &key) {
       return fresh;
     }
   return false;
+}
+
+void drop_keys() {
+  std::lock_guard<std::mutex> g(lock);
+  keys.clear();
 }
 
 }  // namespace auth

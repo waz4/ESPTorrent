@@ -20,7 +20,13 @@ extern Values v;
 
 constexpr int DOWN_LIMITS[] = {1 << 20, 3 << 20, 5 << 20, 0};   // bytes a second, 0: none
 constexpr int UP_LIMITS[] = {100 << 10, 500 << 10, 1 << 20, 0};
-constexpr float SEED_RATIOS[] = {0, 0.5f, 1.0f, 2.0f};          // 0: no seeding
+// "No limit" is a ratio no torrent reaches: the engine seeds until it, so in practice until stopped.
+constexpr float SEED_NO_LIMIT = 1000;
+constexpr float SEED_RATIOS[] = {0, 0.5f, 1.0f, 2.0f, SEED_NO_LIMIT};  // 0: no seeding
+// Where a torrent's seeding stops, as shown: 0 for never (no limit, or not seeding).
+inline float shown_ratio(float r) { return r >= SEED_NO_LIMIT ? 0 : r; }
+constexpr int SEEDS = 5;
+inline bool seeding_on() { return SEED_RATIOS[v.seed] != 0; }
 constexpr int RUNNING[] = {1, 2, 3, 4};
 constexpr uint16_t SLEEPS[] = {30, 60, 300, 0};                  // seconds, 0: never
 

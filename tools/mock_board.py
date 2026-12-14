@@ -14,7 +14,7 @@ L = [
 ]
 LOCK = [False]
 TS = dict(on=False, state='off', ip='', name='esptorrent', key=False, peers=0, dropped_in=0, dropped_out=0, bound=0, refused=0, login='')
-SET = dict(down=3, up=1, night=False, seed=2, running=1)
+SET = dict(down=3, up=1, night=False, seed=2, running=1, brightness=60, sleep=1)
 AUTO = dict(watch=True, dir='watch', rss=True, every=1, busy=False,
   feeds=[dict(url='https://example.org/feed.xml', inc='bunny|sintel', exc='720p', note='14:02 · 20 items, 2 match, 1 added')],
   log=['14:01 sintel.torrent: added', '14:02 Big Buck Bunny 1080p: added'])
@@ -35,7 +35,10 @@ class H(http.server.BaseHTTPRequestHandler):
             if a['state'] == 'downloading':
                 a['down'] = int((1.6 + 0.9 * math.sin(t / 5)) * MB); a['done'] = min(a['total'], a['done'] + a['down'])
             down = sum(x['down'] for x in L if x['state'] == 'downloading'); up = sum(x['up'] for x in L)
-            return self.js(dict(down=down, up=up, sd=True, ram=False, sd_total=64*GB, sd_free=int(21.4*GB), seq=int(t), list=L, settings=SET, locked=LOCK[0]))
+            running = sum(1 for x in L if x['state'] in ('downloading', 'waiting', 'metadata'))
+            paused = sum(1 for x in L if x['state'] == 'paused' and not x['choosing'])
+            return self.js(dict(down=down, up=up, sd=True, ram=False, sd_total=64*GB, sd_free=int(21.4*GB), seq=int(t), list=L, settings=SET, locked=LOCK[0],
+                                running=running, paused=paused, ssid='Home Wi-Fi', ip='192.168.1.42'))
         if p == 'files': return self.js(dict(files=FILES))
         if p == 'browse':
             path = q.get('path', [''])[0]
@@ -48,6 +51,12 @@ class H(http.server.BaseHTTPRequestHandler):
                     elif d == 'resume': x['state'] = 'downloading' if x['done'] < x['total'] else 'seeding'
                     elif d in ('remove', 'delete'): L.remove(x)
                     elif d == 'retry': x['state'] = 'downloading'
+            return self.js({})
+        if p == 'all':  # pause or resume every download (seeding ones keep seeding)
+            d = form['do'][0]
+            for x in L:
+                if d == 'pause' and x['state'] in ('downloading', 'waiting', 'metadata'): x['state'] = 'paused'; x['down'] = 0
+                elif d == 'resume' and x['state'] == 'paused' and not x['choosing']: x['state'] = 'downloading'
             return self.js({})
         if p == 'select':
             for x in L:

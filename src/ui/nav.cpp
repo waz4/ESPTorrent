@@ -5,6 +5,7 @@
 
 #include <vector>
 
+#include "../auth.h"
 #include "../autoadd.h"
 #include "../net.h"
 #include "../power.h"
@@ -123,6 +124,9 @@ static void render(void *) {
     case Screen::Web: web_screen(s); break;
     case Screen::Wifi: wifi_screen(s); break;
     case Screen::Power: power_screen(s); break;
+    case Screen::Torrents: torrents(s); break;
+    case Screen::Network: network_screen(s); break;
+    case Screen::AutoAdd: autoadd_screen(s); break;
   }
   if (scroll_obj && keep) {
     lv_obj_update_layout(scroll_obj);
@@ -158,7 +162,7 @@ static std::string notice_gid;
 
 static bool off = false;        // the PWR key turned the panel off
 static bool wait_lift = false;  // LVGL gets touches back once the waking finger lifts
-static bool locked = false;     // off from quick settings' Lock: only PWR or BOOT turn it on
+static bool locked = false;     // off from Settings' Lock: only PWR or BOOT turn it on
 static uint8_t level = 0;
 
 static void brightness() {
@@ -236,7 +240,8 @@ void lockdown(bool on) {
   if (on == lockdown_on) return;
   Serial.printf("[lockdown] %s\n", on ? "on" : "off");
   if (on) {
-    quick_close();
+    auth::drop_keys();  // sign-in QR codes already shown stop working
+    net::setup_stop();  // and the setup hotspot closes
     if (notice) lv_obj_delete(notice);
     notice = nullptr;
     off = locked = wait_lift = false;  // the screen stays on, dimmed, to say it is locked
@@ -318,7 +323,8 @@ static void finished(const std::string &g) {
   if (NARROW) para(panel, t.name.c_str(), col::INK, PAD, 108 + dy, CW);
   else line(panel, t.name.c_str(), &inter_17_600, col::INK, PAD, 108, CW);
   const float r = settings::SEED_RATIOS[settings::v.seed];
-  if (r > 0) snprintf(b, sizeof b, NARROW ? "Seeding to %.1f" : "Seeding to ratio %.1f", r);
+  if (r >= settings::SEED_NO_LIMIT) snprintf(b, sizeof b, NARROW ? "Seeding, no limit" : "Seeding, with no ratio limit");
+  else if (r > 0) snprintf(b, sizeof b, NARROW ? "Seeding to %.1f" : "Seeding to ratio %.1f", r);
   else snprintf(b, sizeof b, "Saved to %s", engine::download_dir());
   if (NARROW) {
     lv_obj_t *n = lv_obj_get_child(panel, -1);  // the name, at most three lines
@@ -407,7 +413,6 @@ void begin() {
   level = 255;
   brightness();
   show(Screen::List);
-  quick_begin();
   if (settings::lockdown()) lockdown(true);  // as it was before the restart
 }
 
@@ -446,7 +451,6 @@ void tick() {
     for (const Batt &b : batts) batt_set(b, bv);
   }
   if (notice && millis() - notice_at > 60000) close_notice(0);
-  quick_tick();
   power_tick();
 }
 

@@ -37,11 +37,13 @@ void end_session(const std::string &token);
 // A password chosen on the web page (6 to 64 characters). Keeps `keep` signed in.
 bool set_password(const std::string &password, const std::string &keep);
 // A new password made up by the board, shown on its screen; signs everyone out.
-void generate();
-// The password, if the board made it up (and so may show it); "" otherwise.
+// Refused (false) in lockdown.
+bool generate();
+// The password, if the board made it up (and so may show it); "" otherwise, and in lockdown.
 std::string shown();
 
-std::string new_key();                 // a one-time sign-in key, for a QR code
-bool use_key(const std::string &key);  // true once per key, within 10 minutes
+std::string new_key();                 // a one-time sign-in key, for a QR code; "" in lockdown
+bool use_key(const std::string &key);  // true once per key, within 10 minutes; never in lockdown
+void drop_keys();                      // forgets every key not yet used (lockdown turning on)
 
 }  // namespace auth
