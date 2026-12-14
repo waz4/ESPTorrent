@@ -50,12 +50,12 @@ and hands the finished files back to you over Wi-Fi.
 
 <table>
 <tr>
-<td width="68%"><img src="docs/media/web-desktop.png" alt="The web page on a computer"></td>
-<td width="32%"><img src="docs/media/web-phone.png" alt="The web page on a phone"></td>
+<td width="68%"><img src="docs/media/web-desktop.png" alt="The web page on a computer: the torrent list beside Settings, with Pause all and the speed limits"></td>
+<td width="32%"><img src="docs/media/web-phone.png" alt="Settings on a phone: SD card space, Pause all, speed limits, slower at night and seeding with No limit"></td>
 </tr>
 <tr>
-<td align="center"><sub>The web page on a computer: list on the left, add or details on the right</sub></td>
-<td align="center"><sub>…and on a phone</sub></td>
+<td align="center"><sub>The web page on a computer: the list on the left; add, details or Settings on the right</sub></td>
+<td align="center"><sub>Settings on a phone: pause all, limits, seeding</sub></td>
 </tr>
 </table>
 
